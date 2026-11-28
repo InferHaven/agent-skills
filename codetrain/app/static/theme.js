@@ -139,6 +139,9 @@
       if (st.unroll) {
         ss.setItem(UNROLLED_KEY, "1");
         root.setAttribute("data-unroll", "");
+        // the whole load's mark, never taken off: what waits for the paper (the headline's typing)
+        // keeps its timing after web/unroll.js lifts data-unroll at the end
+        root.setAttribute("data-unroll-load", "");
         if (st.wait) root.setAttribute("data-unroll-wait", "");
       }
     } catch (e) { /* storage blocked: no pile, no unroll */ }
