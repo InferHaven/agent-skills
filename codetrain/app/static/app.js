@@ -6,6 +6,7 @@ import { createEditor } from "./editor.js";
 import { runCode, runtimeAvailable, runtimeLang, probeBash } from "./runner.js";
 import { VISUALS } from "./visuals.js";
 import { createLiveness, endingFor, isFinished } from "./liveness.js";
+import { playTrain } from "./train.js";
 
 /* Lesson visuals reach this UI the same way they reach the hosted study screen: the managed API
    returns them, so the local server is a courier rather than an author. visuals.js is a byte copy
@@ -31,7 +32,7 @@ const cache = {
   // passed a check shows the stamp in place, and only a pass seen on this page lands it.
   stamped: undefined,
 };
-let confettiDone = false;
+let celebrated = false;   // the completion train has played
 let learnedPrev = [];
 let currentState = {};
 let editor = null;
@@ -123,20 +124,11 @@ function toast(html, ms = 4200) {
   const el = $("toast"); el.innerHTML = html; el.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), ms);
 }
-function fireConfetti() {
-  const root = $("confetti"); if (!root) return;
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const colors = ["#39aaaa", "#5fc6c6", "#aa3939", "#5cb88a", "#e7eef2"];
-  for (let i = 0; i < 90; i++) {
-    const p = document.createElement("i");
-    p.className = "cpiece";
-    p.style.left = Math.random() * 100 + "vw";
-    p.style.background = colors[i % colors.length];
-    p.style.animationDelay = (Math.random() * 0.5) + "s";
-    p.style.animationDuration = (2.2 + Math.random() * 1.8) + "s";
-    root.appendChild(p);
-    setTimeout(() => p.remove(), 4600);
-  }
+// THE COMPLETION MOMENT (round 9): the completion train (train.js, a byte copy of the site's
+// web/train.js; build-agent-bundle.sh refuses a drifted one) crosses the bottom of the page and its
+// smoke writes a success message. It replaced the confetti, whose colours were the old palette's.
+function celebrate() {
+  playTrain();
 }
 function activeStep(s) {
   const st = s && s.steps;
@@ -1039,7 +1031,7 @@ function render(s) {
     else if (view === "done") buildDone(s);
     else buildStep(s);
     lastRun = null; cache.cases = null;
-    if (view === "done" && !confettiDone) { confettiDone = true; fireConfetti(); }
+    if (view === "done" && !celebrated) { celebrated = true; celebrate(); }
   }
 
   updateStops(s);

@@ -676,14 +676,6 @@ body.ed-zoom { overflow: hidden; }   /* freeze the page behind the overlay */
 .pchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pchip { font-size: 0.74rem; color: var(--ink); background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 4px 10px; }
 
-/* confetti */
-.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 9998; overflow: hidden; }
-.cpiece { position: absolute; top: -14px; width: 9px; height: 14px; border-radius: var(--radius); opacity: 0.92; animation: confall linear forwards; }
-@keyframes confall {
-  0% { transform: translateY(-12vh) rotate(0deg); }
-  100% { transform: translateY(112vh) rotate(720deg); }
-}
-
 /* ---------- Phase 2 · polish + accessibility ---------- */
 
 /* Visible keyboard focus (mouse clicks stay clean via :focus-visible).

@@ -102,13 +102,13 @@ def _git_ignored(root, rel):
 # on the hosted side so a lesson reads the same in both places.
 REPO_VIEW_BYTES = 120_000
 
-_DONE_GRACE = 90          # seconds to keep serving `done` (recap + confetti), then self-exit
+_DONE_GRACE = 90          # seconds to keep serving `done` (recap + completion train), then self-exit
 _done_timer = None
 
 
 def _arm_done_shutdown():
     """Once the browser has seen phase:done, keep serving briefly so the recap +
-    confetti render, then exit so the detached server doesn't linger. Idempotent.
+    completion train play, then exit so the detached server doesn't linger. Idempotent.
     (Stopping the server the instant `done` is patched races this poll and freezes
     the page on "reviewing" — let the server retire itself instead.)"""
     global _done_timer
