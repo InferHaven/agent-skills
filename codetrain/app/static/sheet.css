@@ -41,7 +41,7 @@
   --rain-3:#d6efef;
   /* the paper's tooth (round 10): its fibres and its mottle, tiles drawn from this paper's own colours
      by tools/design/tooth.py; the sheet's top background layers, so every word sits on it unchanged */
-  --tooth:url(/art/tooth/blueprint-dark-fine.svg),url(/art/tooth/blueprint-dark-mottle.svg);
+  --tooth:url(blueprint-dark-fine.svg),url(blueprint-dark-mottle.svg);
   --well:#07111f;        /* a code well: dark in both themes and on every paper */
   --well-ink:#e3edf9;
   --well-muted:#a9bfdb;
@@ -92,7 +92,7 @@
   --rain-1:#78bebe;
   --rain-2:#39aaaa;
   --rain-3:#0f3d3d;
-  --tooth:url(/art/tooth/blueprint-light-fine.svg),url(/art/tooth/blueprint-light-mottle.svg);
+  --tooth:url(blueprint-light-fine.svg),url(blueprint-light-mottle.svg);
   color-scheme:light;
 }
 
@@ -131,7 +131,7 @@
   --rain-1:#7a5634;
   --rain-2:#b7834f;
   --rain-3:#f1dcc0;
-  --tooth:url(/art/tooth/linen-dark-fine.svg),url(/art/tooth/linen-dark-mottle.svg);
+  --tooth:url(linen-dark-fine.svg),url(linen-dark-mottle.svg);
   color-scheme:dark;
 }
 :root[data-palette="linen"][data-theme="light"],:root[data-theme="light"] .paper-sw[data-paper="linen"]{
@@ -155,7 +155,7 @@
   --rain-1:#c9ab86;
   --rain-2:#9a6b45;
   --rain-3:#4a3020;
-  --tooth:url(/art/tooth/linen-light-fine.svg),url(/art/tooth/linen-light-mottle.svg);
+  --tooth:url(linen-light-fine.svg),url(linen-light-mottle.svg);
   color-scheme:light;
 }
 
@@ -183,7 +183,7 @@
   --rain-1:#4d545b;
   --rain-2:#8a939b;
   --rain-3:#e3e7ea;
-  --tooth:url(/art/tooth/graphite-dark-fine.svg),url(/art/tooth/graphite-dark-mottle.svg);
+  --tooth:url(graphite-dark-fine.svg),url(graphite-dark-mottle.svg);
   color-scheme:dark;
 }
 :root[data-palette="graphite"][data-theme="light"],:root[data-theme="light"] .paper-sw[data-paper="graphite"]{
@@ -207,7 +207,7 @@
   --rain-1:#a9afb5;
   --rain-2:#6b737b;
   --rain-3:#2a2e33;
-  --tooth:url(/art/tooth/graphite-light-fine.svg),url(/art/tooth/graphite-light-mottle.svg);
+  --tooth:url(graphite-light-fine.svg),url(graphite-light-mottle.svg);
   color-scheme:light;
 }
 
