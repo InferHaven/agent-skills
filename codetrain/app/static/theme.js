@@ -2,8 +2,10 @@
    carries its theme and its paper BEFORE first paint (no flash). CSP-safe: a same-origin script
    (script-src 'self'), no inline code.
 
-   It stamps three attributes, all read by web/sheet.css:
+   It stamps four attributes, all read by web/sheet.css:
    - data-theme, the RESOLVED mode ("light" or "dark", never "system");
+   - data-mode-choice, the RAW choice ("system" | "light" | "dark"), from which sheet.css shows the
+     theme control's drawn icon before any deferred script runs, so no icon pops in after load;
    - data-palette, the paper ("linen", "graphite", ...). No attribute means Blueprint, the default,
      so a visitor who never chose anything gets exactly the site as designed;
    - data-visitor="returning" once an account has been used in this browser, so every page can
@@ -65,6 +67,10 @@
     try {
       var root = document.documentElement;
       root.setAttribute("data-theme", next);
+      // the RAW choice (system | light | dark), beside the resolved one: sheet.css shows the
+      // theme control's matching drawn icon from it before any deferred script runs, so no icon
+      // pops in after load (round 5, the docs' loading pass)
+      root.setAttribute("data-mode-choice", mode());
       if (paper === DEFAULT_PALETTE) root.removeAttribute("data-palette");
       else root.setAttribute("data-palette", paper);
     } catch (e) {}
@@ -94,13 +100,58 @@
     var order = ["system", "light", "dark"];
     set(order[(order.indexOf(mode()) + 1) % order.length]);
   }
+  // THE PAPER (round 10). Two things the sheet must know before it paints, both kept per TAB in
+  // sessionStorage, which a new tab starts empty:
+  // - data-pile: how many sheets lie on the table. Every page opened in this tab is laid on the ones
+  //   before it (sheet.css draws up to three under it); a reload keeps the count, Back takes one off.
+  // - data-unroll: the sheet arrives rolled up and unrolls (home.css, web/unroll.js) on a page that
+  //   asks for it (<html data-unroll-page>), once per tab, never for a reader who asked for less
+  //   motion, never on a link to a place in the page (#), a reload or Back. A tab opened in the
+  //   background also gets data-unroll-wait, so the roll waits until somebody looks. ?unroll forces
+  //   a run, for review. Blocked storage means no pile and no unroll: the page as it always was.
+  var PILE_KEY = "ct:pile", UNROLLED_KEY = "ct:unrolled", MAX_PILE = 4;
+  function paperState(env) {
+    var n = env.pile || 0, nav = env.navType || "navigate", out = { pile: 1, unroll: false, wait: false };
+    if (nav === "reload") out.pile = Math.max(1, n);
+    else if (nav === "back_forward") out.pile = Math.max(1, n - 1);
+    else out.pile = Math.min(MAX_PILE, n + 1);
+    var fresh = !env.unrolled && !env.hash && nav !== "reload" && nav !== "back_forward";
+    out.unroll = !!(env.page && !env.reduced && (fresh || env.force));
+    out.wait = out.unroll && !!env.hidden;
+    return out;
+  }
+  function stampPaper() {
+    try {
+      var root = document.documentElement, ss = window.sessionStorage;
+      var entry = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+      var st = paperState({
+        navType: entry ? entry.type : "navigate",
+        pile: parseInt(ss.getItem(PILE_KEY) || "0", 10) || 0,
+        unrolled: ss.getItem(UNROLLED_KEY) === "1",
+        page: root.hasAttribute("data-unroll-page"),
+        reduced: !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches),
+        hash: !!location.hash,
+        force: /[?&]unroll(=|&|$)/.test(location.search),
+        hidden: document.visibilityState === "hidden"
+      });
+      ss.setItem(PILE_KEY, String(st.pile));
+      if (st.pile > 1) root.setAttribute("data-pile", String(st.pile));
+      if (st.unroll) {
+        ss.setItem(UNROLLED_KEY, "1");
+        root.setAttribute("data-unroll", "");
+        if (st.wait) root.setAttribute("data-unroll-wait", "");
+      }
+    } catch (e) { /* storage blocked: no pile, no unroll */ }
+  }
   apply();
   stampVisitor();
+  stampPaper();
   // Follow the OS while in "system".
   if (mql && mql.addEventListener) mql.addEventListener("change", function () { if (mode() === "system") apply(); });
   window.ctTheme = {
     mode: mode, set: set, cycle: cycle, apply: apply,
     palette: palette, setPalette: setPalette, palettes: PALETTES.slice(),
     visitor: { isReturning: isReturning, mark: markReturning },
+    paperState: paperState,
   };
 })();
