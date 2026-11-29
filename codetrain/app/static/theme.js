@@ -159,12 +159,122 @@
       if (!e || !e.viewTransition || !e.viewTransition.types) return;
       var entry = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
       var act = swap ? e.activation : (window.navigation && window.navigation.activation);
-      e.viewTransition.types.add(transitionType(swap, act, entry ? entry.type : "navigate"));
+      var type = transitionType(swap, act, entry ? entry.type : "navigate");
+      e.viewTransition.types.add(type);
       // the footer turns about the head of the paper with the sheet it closes, as one sheet
       var main = !swap && document.querySelector("main.page-sheet"), foot = main && document.querySelector(".ft-sheet");
       if (foot) document.documentElement.style.setProperty("--vt-foot-o",
         (main.getBoundingClientRect().top - foot.getBoundingClientRect().top).toFixed(1) + "px");
+      if (main) turnPage(e.viewTransition, type === "lift", main, foot);
     } catch (err) { /* the plain landing */ }
+  }
+  // THE PAGE TURNS (round 10, the founder's pick, "turned, like pages"). A page change is the
+  // site's own corner fold (web/peel.js) run across the whole sheet. A link: the new page is laid
+  // down the way a pulled corner comes back, its back sweeping in from the right over the page you
+  // were on, then the fold running to the top left corner and laying it flat, its front unfolding
+  // behind the fold, with a last small flutter as the corner arrives. Back: the top page is peeled
+  // from that corner and turned off the pile, showing the page under it from the left. The corner
+  // is pulled toward a point chosen afresh each time, so the fold crosses at its own slant. The
+  // page's own picture is clipped along the fold (--vt-clip-sheet, --vt-clip-foot, sheet.css); the
+  // back of the paper is a fixed layer of its own (.vt-flap, named sheet-back) drawn as the peel
+  // draws a flap. The clock is the transition's own (the flap's hold animation), so it keeps time
+  // with the pile settling under it. Anything missing, and the transition stays the side toss.
+  function half(pts, n, m) {
+    var out = [], side = function (q) { return n.x * (q.x - m.x) + n.y * (q.y - m.y); };
+    for (var i = 0; i < pts.length; i++) {
+      var a = pts[i], b = pts[(i + 1) % pts.length], sa = side(a), sb = side(b);
+      if (sa >= 0) out.push(a);
+      if ((sa >= 0) !== (sb >= 0)) { var t = sa / (sa - sb); out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); }
+    }
+    return out;
+  }
+  function box(x0, y0, x1, y1) { return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]; }
+  // the fold that brings corner c to point p: what keeps its place (with margins for its shadow),
+  // what is folded over, and the mirror about the fold
+  function turnFold(c, p, sheet, wide) {
+    var n = { x: p.x - c.x, y: p.y - c.y }, m = { x: (c.x + p.x) / 2, y: (c.y + p.y) / 2 };
+    var len = Math.hypot(n.x, n.y) || 1, ux = -n.y / len, uy = n.x / len;
+    return { keep: half(wide, n, m), gone: half(sheet, { x: -n.x, y: -n.y }, m), c2: ux * ux - uy * uy, s2: 2 * ux * uy, m: m };
+  }
+  function turnClip(pts, ox, oy) {
+    return pts.length < 3 ? "polygon(0 0,0 0,0 0)" :
+      "polygon(" + pts.map(function (q) { return (q.x - ox).toFixed(1) + "px " + (q.y - oy).toFixed(1) + "px"; }).join(",") + ")";
+  }
+  function turnPage(vt, lift, main, foot) {
+    if (!window.requestAnimationFrame || !document.body || !vt.ready || !vt.finished) return;
+    var root = document.documentElement, mr = main.getBoundingClientRect(), fr = foot ? foot.getBoundingClientRect() : null;
+    var vw = window.innerWidth, x0 = mr.left, x1 = mr.right, y0 = Math.max(0, mr.top), y1 = window.innerHeight + 40;
+    if (x1 - x0 < 120 || y1 - y0 < 120) return;
+    var C = { x: x0, y: y0 }, a = 0.05 + Math.random() * 0.33, dir = { x: Math.cos(a), y: Math.sin(a) };
+    var reach = 2 * ((x1 - x0) * dir.x + (y1 - y0) * dir.y) + 80;   // far enough that the fold starts off the sheet
+    var T = 0.82 + Math.random() * 0.13, bounce = 14 + Math.random() * 18;
+    var sheet = box(x0, y0, x1, y1), wide = box(x0 - 80, y0 - 60, x1 + 80, y1 + 80);
+    var flap = document.createElement("div"), back = document.createElement("i");
+    flap.className = "vt-flap"; flap.setAttribute("aria-hidden", "true"); flap.appendChild(back);
+    document.body.appendChild(flap);
+    root.style.setProperty("--vt-dur", T.toFixed(3) + "s");
+    // what the back shows of the sheet's drawing, as the site draws it at this width
+    var edgeTop = mr.top >= 0, framed = vw >= 1245, gridded = vw >= 1000;
+    var line = "linear-gradient(var(--ln),var(--ln))", thin = "linear-gradient(color-mix(in srgb,var(--ln) 30%,transparent),color-mix(in srgb,var(--ln) 30%,transparent))";
+    var backBg = "color-mix(in srgb,var(--sheet) 86%,var(--bg))";
+    function paint(f, d) {
+      if (f.gone.length < 3) { back.style.display = "none"; return; }
+      var xs = f.gone.map(function (q) { return q.x; }), ys = f.gone.map(function (q) { return q.y; });
+      var bx = Math.min.apply(null, xs), by = Math.min.apply(null, ys), sx = mr.left - bx, sy = mr.top - by, R = d / 2;
+      back.style.display = "block";
+      back.style.left = bx + "px"; back.style.top = by + "px";
+      back.style.width = (Math.max.apply(null, xs) - bx) + "px"; back.style.height = (Math.max.apply(null, ys) - by) + "px";
+      back.style.clipPath = turnClip(f.gone, bx, by);
+      back.style.backgroundImage = ["radial-gradient(circle at " + (C.x - bx).toFixed(1) + "px " + (C.y - by).toFixed(1) + "px,color-mix(in srgb,var(--shade) 16%,transparent) 0,transparent " +
+        (R * 0.55).toFixed(1) + "px,color-mix(in srgb,var(--light) 20%,transparent) " + R.toFixed(1) + "px)",
+        edgeTop ? line : "none", framed ? line : "none", framed && edgeTop ? thin : "none", framed ? thin : "none", "var(--tooth)",
+        gridded ? "linear-gradient(90deg,transparent 0," + backBg + " 19%," + backBg + " 81%,transparent 100%)" : "none",
+        gridded ? "linear-gradient(90deg,var(--grid-major) 1px,transparent 1px),linear-gradient(var(--grid-major) 1px,transparent 1px)," +
+          "linear-gradient(90deg,var(--grid-minor) 1px,transparent 1px),linear-gradient(var(--grid-minor) 1px,transparent 1px)" : "none,none,none,none"].join(",");
+      var gp = (sx + 19) + "px " + (sy + 19) + "px";
+      back.style.backgroundPosition = ["0 0", "0 " + sy + "px", sx + "px 0", "0 " + (sy + 19) + "px", (sx + 19) + "px 0", sx + "px " + sy + "px", sx + "px " + sy + "px",
+        (sx + 2) + "px 0", gp, gp, gp, gp].join(",");
+      back.style.backgroundRepeat = "no-repeat,no-repeat,no-repeat,no-repeat,no-repeat,repeat,repeat,no-repeat,repeat,repeat,repeat,repeat";
+      back.style.backgroundSize = "100% 100%,100% 2px,2px 100%,100% 1px,1px 100%,220px 220px,640px 640px," + (x1 - x0 - 4) + "px 100%,120px 120px,120px 120px,24px 24px,24px 24px";
+      var e = f.m.x - f.c2 * f.m.x - f.s2 * f.m.y, g = f.m.y - f.s2 * f.m.x + f.c2 * f.m.y;
+      back.style.transform = "matrix(" + [f.c2, f.s2, f.s2, -f.c2, f.c2 * bx + f.s2 * by + e - bx, f.s2 * bx - f.c2 * by + g - by].map(function (v) { return v.toFixed(4); }).join(",") + ")";
+    }
+    function draw(d) {
+      if (d < 0.5) {
+        back.style.display = "none"; root.style.setProperty("--vt-clip-sheet", "none"); root.style.setProperty("--vt-clip-foot", "none");
+        return;
+      }
+      var f = turnFold(C, { x: C.x + dir.x * d, y: C.y + dir.y * d }, sheet, wide);
+      root.style.setProperty("--vt-clip-sheet", turnClip(f.keep, mr.left, mr.top));
+      root.style.setProperty("--vt-clip-foot", fr ? turnClip(f.keep, fr.left, fr.top) : "none");
+      paint(f, d);
+    }
+    // how far the corner is pulled at t seconds: laid down, it comes back fast then gently, and
+    // flutters once as it arrives; peeled off, it is taken slowly, then faster and faster
+    function reachAt(t) {
+      if (lift) { var k = Math.min(1, t / T); return reach * (0.18 * k + 0.82 * k * k * k); }
+      var T0 = T * 0.84;
+      if (t < T0) { var q = 1 - t / T0; return reach * q * q * q; }
+      var u = t - T0; return bounce * Math.max(0, Math.sin(u * 22) * Math.exp(-u * 9));
+    }
+    draw(reachAt(0));
+    var clock = null, raf = 0, start = 0;
+    function frame(now) {
+      if (!clock && document.getAnimations) document.getAnimations().forEach(function (an) {
+        if (an.effect && an.effect.pseudoElement === "::view-transition-new(sheet-back)") clock = an;
+      });
+      var t = clock && clock.currentTime != null ? clock.currentTime / 1000 : (now - start) / 1000;
+      draw(reachAt(Math.min(t, T)));
+      raf = requestAnimationFrame(frame);
+    }
+    function done() {
+      cancelAnimationFrame(raf);
+      if (flap.parentNode) flap.parentNode.removeChild(flap);
+      ["--vt-clip-sheet", "--vt-clip-foot", "--vt-dur"].forEach(function (k) { root.style.removeProperty(k); });
+    }
+    vt.ready.then(function () { start = performance.now(); raf = requestAnimationFrame(frame); }, done);
+    vt.finished.then(done, done);
+    vt.types.add("turn");
   }
   if (window.addEventListener) {
     window.addEventListener("pageswap", function (e) { nameTransition(e, true); });
@@ -179,6 +289,6 @@
     mode: mode, set: set, cycle: cycle, apply: apply,
     palette: palette, setPalette: setPalette, palettes: PALETTES.slice(),
     visitor: { isReturning: isReturning, mark: markReturning },
-    paperState: paperState, transitionType: transitionType,
+    paperState: paperState, transitionType: transitionType, turnFold: turnFold,
   };
 })();
