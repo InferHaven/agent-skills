@@ -160,6 +160,10 @@
       var entry = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
       var act = swap ? e.activation : (window.navigation && window.navigation.activation);
       e.viewTransition.types.add(transitionType(swap, act, entry ? entry.type : "navigate"));
+      // the footer turns about the head of the paper with the sheet it closes, as one sheet
+      var main = !swap && document.querySelector("main.page-sheet"), foot = main && document.querySelector(".ft-sheet");
+      if (foot) document.documentElement.style.setProperty("--vt-foot-o",
+        (main.getBoundingClientRect().top - foot.getBoundingClientRect().top).toFixed(1) + "px");
     } catch (err) { /* the plain landing */ }
   }
   if (window.addEventListener) {
