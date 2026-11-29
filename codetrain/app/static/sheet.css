@@ -361,11 +361,17 @@ nav.track.is-line:not(:hover):not(:focus-within) .track-term .btn{opacity:0}
   .track-origin .here{display:none}
 }
 /* Page to page: THE NEXT SHEET IS LAID DOWN (round 10, the founder's pick on the bench; it replaced
-   round 5's .2s crossfade of the whole page). The night and the rail hold still; the old sheet holds
-   too, and the new one lands on it, coming down the last 4px onto the table over .3s on the shared
-   ease, opaque within the first 90ms. The sheets of the pages opened before this one stay under it
-   as the pile (--pile, below). The rail's filled mark still slides from the station you left to the
-   one you arrived at. The site's two same-document transitions (the Team price's stations, the
+   round 5's .2s crossfade of the whole page; then "see the page come in on top, forming an obvious
+   pile"). The night and the rail hold still. app/theme.js names each change's direction as a view
+   transition type. LAID (a link, or anything but Back and Forward): the new sheet comes down onto
+   the old one from a hand's height, up and to the left, its shadow tightening as it lands, while
+   the old sheet settles out to where the pile shows the sheet under this one (--pile-o); in the air
+   the new sheet carries no pile of its own, since the old sheet and its pile below ARE its pile.
+   LIFTED (Back, Forward): the top sheet, captured without its pile, rises off and away, and the
+   sheet under it comes up from its place in the pile (--pile-up). The offsets of the pile add up
+   (--pile, below), so every edge ends where the pile draws it. A browser with view transitions but
+   no types gets the old landing: the last 4px over .3s. The rail's filled mark still slides from
+   the station you left to the one you arrived at. The site's two same-document transitions (the Team price's stations, the
    dashboard's tabs) mark the root .vt-local for the length of their own slide, which takes every
    name below off, so they stay the local moves they were designed as. A browser without View
    Transitions, or a reader who asked for less motion, simply gets the page. No script. */
@@ -383,6 +389,18 @@ nav.track.is-line:not(:hover):not(:focus-within) .track-term .btn{opacity:0}
   ::view-transition-old(sheet),::view-transition-old(sheet-foot){animation:none}
   ::view-transition-new(sheet),::view-transition-new(sheet-foot){animation:sheet-lay .3s var(--ease) both}
   @keyframes sheet-lay{from{translate:0 -4px;opacity:0}30%{opacity:1}to{translate:0 0;opacity:1}}
+  ::view-transition-group(rail),::view-transition-group(rail-here),::view-transition-group(branch-here){z-index:2}
+  ::view-transition-old(sheet),::view-transition-new(sheet),::view-transition-old(sheet-foot),::view-transition-new(sheet-foot){mix-blend-mode:normal}
+  :root:active-view-transition-type(lay),:root:active-view-transition-type(leave-lift){--pile:0 0 transparent}
+  :root:active-view-transition-type(lay)::view-transition-new(sheet),:root:active-view-transition-type(lay)::view-transition-new(sheet-foot){animation:sheet-down .62s cubic-bezier(.25,.75,.3,1) both}
+  :root:active-view-transition-type(lay)::view-transition-old(sheet),:root:active-view-transition-type(lay)::view-transition-old(sheet-foot){animation:sheet-settle .62s cubic-bezier(.3,0,.2,1) both}
+  :root:active-view-transition-type(lift)::view-transition-old(sheet),:root:active-view-transition-type(lift)::view-transition-old(sheet-foot){animation:sheet-off .5s cubic-bezier(.4,0,.6,1) both;z-index:1}
+  :root:active-view-transition-type(lift)::view-transition-new(sheet),:root:active-view-transition-type(lift)::view-transition-new(sheet-foot){animation:sheet-up .5s var(--ease) both}
+  @keyframes sheet-down{from{translate:-12px -40px;opacity:0;box-shadow:0 40px 48px -20px var(--paper-shadow)}7%{opacity:1}
+    80%{translate:0 1px;box-shadow:0 4px 8px -5px var(--paper-shadow)}to{translate:0 0;opacity:1;box-shadow:0 0 0 0 transparent}}
+  @keyframes sheet-settle{0%,40%{translate:0 0}to{translate:var(--pile-o)}}
+  @keyframes sheet-off{from{translate:0 0;opacity:1;box-shadow:0 0 0 0 transparent}45%,to{translate:12px -36px;opacity:0;box-shadow:0 40px 48px -20px var(--paper-shadow)}}
+  @keyframes sheet-up{0%,30%{translate:var(--pile-up)}to{translate:0 0}}
   ::view-transition-group(rail-here){animation-duration:.34s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
   ::view-transition-group(branch-here){animation-duration:.22s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
   ::view-transition{pointer-events:none}
@@ -458,7 +476,8 @@ nav.track.track-app{position:relative;background:var(--bg)}
   --cut-shade:color-mix(in srgb,black 58%,transparent);--cut-lie:color-mix(in srgb,black 30%,transparent);
   --curl-dark:color-mix(in srgb,black 34%,transparent);--curl-lite:color-mix(in srgb,white 16%,transparent);
   --shade:black;--light:white;--sheen:2.2;--pile-edge:color-mix(in srgb,var(--ln) 30%,var(--sheet));
-  --sheet-shadow:0 1px 2px var(--paper-shadow),0 16px 34px -14px var(--paper-shadow);--pile:0 0 transparent}
+  --sheet-shadow:0 1px 2px var(--paper-shadow),0 16px 34px -14px var(--paper-shadow);--pile:0 0 transparent;
+  --pile-under:0 0 transparent;--pile-o:0px 0px;--pile-up:-5px -4px}
 :root[data-theme="light"]{--paper-shadow:color-mix(in srgb,black 22%,transparent);--roll-shadow:color-mix(in srgb,black 30%,transparent);
   --cut-shade:color-mix(in srgb,black 24%,transparent);--cut-lie:color-mix(in srgb,black 12%,transparent);
   --curl-dark:color-mix(in srgb,black 13%,transparent);--curl-lite:color-mix(in srgb,white 70%,transparent);
@@ -467,13 +486,21 @@ nav.track.track-app{position:relative;background:var(--bg)}
    sessionStorage and stamps data-pile before first paint; a reload keeps the count, Back takes one
    off, a new tab starts again at one). Up to three sheets show under this one, each a few pixels
    out, a hand-laid stack: its paper, its edge and its own shadow, drawn as box-shadows of the sheet,
-   so the pile costs no element and moves with the sheet. */
-:root[data-pile="2"]{--pile:-5px -4px 0 0 var(--sheet),-5px -4px 0 1px var(--pile-edge),-5px 1px 14px -6px var(--paper-shadow)}
-:root[data-pile="3"]{--pile:-5px -4px 0 0 var(--sheet),-5px -4px 0 1px var(--pile-edge),-5px 1px 14px -6px var(--paper-shadow),
-  4px -7px 0 0 var(--sheet),4px -7px 0 1px var(--pile-edge),4px -2px 14px -6px var(--paper-shadow)}
-:root[data-pile="4"]{--pile:-5px -4px 0 0 var(--sheet),-5px -4px 0 1px var(--pile-edge),-5px 1px 14px -6px var(--paper-shadow),
-  4px -7px 0 0 var(--sheet),4px -7px 0 1px var(--pile-edge),4px -2px 14px -6px var(--paper-shadow),
-  -3px -10px 0 0 var(--sheet),-3px -10px 0 1px var(--pile-edge),-3px -5px 14px -6px var(--paper-shadow)}
+   so the pile costs no element and moves with the sheet. Each sheet lies a few pixels off the one
+   under it and the offsets ADD UP (the second sheet down is the first's offset plus its own), so
+   when a page is laid on the pile, or lifted off it, every edge ends exactly where the pile draws
+   it (the page-to-page transition, below). --pile-o is where the sheet just under this one lies,
+   --pile-up where this sheet lay under the one above it (Back lifts that one off), --pile-under the
+   pile as the sheet just under this one sees it (web/peel.js draws that sheet under a corner). */
+:root[data-pile="2"]{--pile:-5px -4px 0 0 var(--sheet),-5px -4px 0 1px var(--pile-edge),-5px 1px 14px -6px var(--paper-shadow);
+  --pile-under:0 0 transparent;--pile-o:-5px -4px;--pile-up:5px -4px}
+:root[data-pile="3"]{--pile:5px -4px 0 0 var(--sheet),5px -4px 0 1px var(--pile-edge),5px 1px 14px -6px var(--paper-shadow),
+  0px -8px 0 0 var(--sheet),0px -8px 0 1px var(--pile-edge),0px -3px 14px -6px var(--paper-shadow);
+  --pile-under:-5px -4px 0 0 var(--sheet),-5px -4px 0 1px var(--pile-edge),-5px 1px 14px -6px var(--paper-shadow);--pile-o:5px -4px;--pile-up:-3px -4px}
+:root[data-pile="4"]{--pile:-3px -4px 0 0 var(--sheet),-3px -4px 0 1px var(--pile-edge),-3px 1px 14px -6px var(--paper-shadow),
+  2px -8px 0 0 var(--sheet),2px -8px 0 1px var(--pile-edge),2px -3px 14px -6px var(--paper-shadow),
+  -3px -12px 0 0 var(--sheet),-3px -12px 0 1px var(--pile-edge),-3px -7px 14px -6px var(--paper-shadow);
+  --pile-under:5px -4px 0 0 var(--sheet),5px -4px 0 1px var(--pile-edge),5px 1px 14px -6px var(--paper-shadow),0px -8px 0 0 var(--sheet),0px -8px 0 1px var(--pile-edge),0px -3px 14px -6px var(--paper-shadow);--pile-o:-3px -4px;--pile-up:-3px -4px}
 
 /* ---- the page sheet ----
    <main class="page-sheet"> and the footer's title block (.ft-sheet, footer.css) are one drawn

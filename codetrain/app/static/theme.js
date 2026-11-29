@@ -146,6 +146,26 @@
       }
     } catch (e) { /* storage blocked: no pile, no unroll */ }
   }
+  // THE PILE IN MOTION (round 10): a page change names its direction as a view transition type, for
+  // sheet.css. Arriving by Back or Forward lifts the top sheet off the pile ("lift"), as the pile's
+  // count above takes one off; any other arrival lays a new sheet on it ("lay"). The page being left
+  // is told too ("leave-lift"), so a sheet lifted off is captured without its pile, which stays.
+  function transitionType(swap, act, navType) {
+    var lift = act ? act.navigationType === "traverse" : navType === "back_forward";
+    return swap ? (lift ? "leave-lift" : "leave-lay") : (lift ? "lift" : "lay");
+  }
+  function nameTransition(e, swap) {
+    try {
+      if (!e || !e.viewTransition || !e.viewTransition.types) return;
+      var entry = performance.getEntriesByType ? performance.getEntriesByType("navigation")[0] : null;
+      var act = swap ? e.activation : (window.navigation && window.navigation.activation);
+      e.viewTransition.types.add(transitionType(swap, act, entry ? entry.type : "navigate"));
+    } catch (err) { /* the plain landing */ }
+  }
+  if (window.addEventListener) {
+    window.addEventListener("pageswap", function (e) { nameTransition(e, true); });
+    window.addEventListener("pagereveal", function (e) { nameTransition(e, false); });
+  }
   apply();
   stampVisitor();
   stampPaper();
@@ -155,6 +175,6 @@
     mode: mode, set: set, cycle: cycle, apply: apply,
     palette: palette, setPalette: setPalette, palettes: PALETTES.slice(),
     visitor: { isReturning: isReturning, mark: markReturning },
-    paperState: paperState,
+    paperState: paperState, transitionType: transitionType,
   };
 })();
