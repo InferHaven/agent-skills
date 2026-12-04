@@ -597,14 +597,15 @@ nav.track.track-app{position:relative;background:var(--bg)}
 
 /* ---- the rain: the weather outside the sheet (web/rain.js) ----
    Fixed behind everything, so it shows only where there is night: above the sheet, in the margins
-   beside it on a wide screen, and under it. On the day sheet it multiplies instead of screening:
-   screen against a near-white page collapses to the page and erases the canvas entirely,
-   whatever colour it draws, and rain.js carries the matching inverted colour ramp. */
-.rain{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;mix-blend-mode:screen}
-:root[data-theme="light"] .rain{mix-blend-mode:multiply;opacity:.85}
+   beside it on a wide screen, and under it. By night it reads as a screen over the night, by day as
+   a multiply over the paper (screen against a near-white page would erase it), and rain.js draws
+   those blends itself (2026-11-29): a full-screen canvas under mix-blend-mode cost a
+   software-composited browser about two frames in three, so the canvases composite plainly. */
+.rain{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+:root[data-theme="light"] .rain{opacity:.85}
 /* The rain that meets the sheet (round 4, phase 8): rain.js adds this second canvas and draws on it
    only in the sheet's frame band and on its top line, where no words sit, so it may lie over the
-   sheet and under the rail. Same blend as the rain behind, by paper and by light. */
+   sheet and under the rail. Drawn as the same blend as the rain behind, over the sheet's paper. */
 .rain-edge{z-index:1}
 
 /* ---- the stop line: where a lesson stands, one mark per step ----
