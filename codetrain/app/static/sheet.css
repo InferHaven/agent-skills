@@ -293,7 +293,10 @@ nav.track.is-line{transform:translateY(calc(14px - var(--track-h)))}
 nav.track.is-line:hover,nav.track:focus-within{transform:none}
 /* Retracted, the strip that stays is the line and its station marks; the controls above it fade
    so no sliver of a button edge hangs in the strip. */
-.track-tools,.track-term .btn{transition:opacity .2s}
+.track-tools{transition:opacity .2s}
+/* the terminus fades between the filled button and the line one as a page's own filled button comes on
+   screen and goes (sheet.js, the One Lamp Rule) */
+.track-term .btn{transition:opacity .2s,background-color .2s,border-color .2s,color .2s}
 nav.track.is-line:not(:hover):not(:focus-within) .track-tools,
 nav.track.is-line:not(:hover):not(:focus-within) .track-term .btn{opacity:0}
 @media (prefers-reduced-motion:reduce){nav.track{transition:none}}
