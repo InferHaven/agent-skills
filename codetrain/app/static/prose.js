@@ -406,7 +406,24 @@
       a.href = data.url;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
-      a.textContent = "view on GitHub ↗";
+      a.textContent = "view on GitHub";
+      // a drawn arrow for a page that opens elsewhere, never a glyph (the final sweep, D14)
+      var NS = "http://www.w3.org/2000/svg";
+      var out = document.createElementNS(NS, "svg");
+      out.setAttribute("class", "out");
+      out.setAttribute("viewBox", "0 0 12 12");
+      out.setAttribute("width", "10");
+      out.setAttribute("height", "10");
+      out.setAttribute("aria-hidden", "true");
+      var stroke = document.createElementNS(NS, "path");
+      stroke.setAttribute("d", "M3.5 8.5l5-5M4.5 3.5h4v4");
+      stroke.setAttribute("fill", "none");
+      stroke.setAttribute("stroke", "currentColor");
+      stroke.setAttribute("stroke-width", "1.6");
+      stroke.setAttribute("stroke-linecap", "round");
+      stroke.setAttribute("stroke-linejoin", "round");
+      out.appendChild(stroke);
+      a.appendChild(out);
       head.appendChild(a);
     }
     wrap.appendChild(head);

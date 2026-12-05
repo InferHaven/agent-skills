@@ -204,6 +204,7 @@ body {
 .rf-size { opacity: .72; }
 .rf-out { margin-left: auto; color: var(--accent); text-decoration: none; white-space: nowrap; }
 .rf-out:hover { text-decoration: underline; }
+.rf-out svg.out { margin-left: 4px; vertical-align: -1px; }
 .rf-box {
   display: flex; align-items: flex-start; min-width: 0; max-height: 62vh; overflow: auto;
   background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
