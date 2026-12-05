@@ -217,6 +217,30 @@
 html{scrollbar-color:var(--line) var(--bg)}
 a{text-underline-offset:.18em;text-decoration-thickness:1px}
 input,textarea{caret-color:var(--mint)}
+/* A placeholder is a hint in Fog, never the browser's grey (3.7:1 on Linen day). :where() keeps it
+   at zero weight, so a field's own rule still wins. */
+:where(input,textarea)::placeholder{color:var(--muted);opacity:1}
+/* Text sets well by itself: a paragraph never leaves one word alone on its last line, and a
+   heading that wraps breaks into even lines (final sweep, 2026-12-04). The h1 is left to each page:
+   the typed headline breaks where its junction is drawn. */
+:where(p,li,dd,figcaption){text-wrap:pretty}
+:where(h2,h3){text-wrap:balance}
+
+/* ---- the field: one drawing for a text field, a select and a text box (final sweep) ----
+   Opt-in by class, because the code editors are textareas with drawings of their own. A label is
+   the narrow caps name over the field (`.cap` on the label); a checkbox sits beside its label in a
+   `.check` row, 20px, in the checked ink. */
+.field{font:inherit;font-size:15px;line-height:1.35;color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);
+  padding:8px 10px;min-height:38px;max-width:100%;box-sizing:border-box;transition:border-color .16s}
+.field:hover{border-color:color-mix(in srgb,var(--ln) 55%,var(--line))}
+.field:focus-visible{outline:2px solid var(--mint);outline-offset:1px;border-color:var(--ln)}
+.field:disabled{opacity:.55;cursor:not-allowed}
+.field[aria-invalid="true"]{border-color:var(--redline)}
+textarea.field{min-height:96px;line-height:1.5;resize:vertical}
+label.cap{display:block;margin:0 0 6px}
+.check{display:inline-flex;align-items:center;gap:10px;cursor:pointer}
+.check input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--mint-fill);cursor:pointer}
+@media (max-width:760px){.field{font-size:16px}}
 
 /* Skip link: the first tab stop on a moved page. Out of sight until it has focus. */
 .skip{position:absolute;left:12px;top:-60px;z-index:100;background:var(--mint-fill);color:var(--on-mint);font-family:var(--display);font-weight:700;font-size:14px;padding:10px 14px;border-radius:2px;text-decoration:none}
@@ -490,6 +514,15 @@ nav.track.track-app{position:relative;background:var(--bg)}
 .track-branch{display:none}
 :root[data-visitor="returning"]:not([data-session]) .track-branch,:root[data-session="in"] .track-branch{display:block}
 @media (max-width:760px){.track-branch-in{--jx:26px;--pad:44px;padding-right:16px}}
+/* On a phone the plates come to rest at a plate's edge, never mid-word, and the far end fades into
+   the night, so a plate cut by the screen reads as more to come (final sweep). The spacer lets the
+   last plate scroll clear of the fade. The mask's black is opacity, not a colour. */
+@media (max-width:760px){
+  .track-branch-scroll{scroll-snap-type:x proximity;
+    -webkit-mask-image:linear-gradient(to right,black calc(100% - 28px),transparent);mask-image:linear-gradient(to right,black calc(100% - 28px),transparent)}
+  .track-branch a{scroll-snap-align:start}
+  .track-branch-stops::after{content:"";flex:0 0 28px}
+}
 
 /* ---- the paper's physics (round 10) ----
    The sheet is a real sheet of drafting paper lying on the night, lit from the top of the screen.
@@ -640,8 +673,8 @@ nav.track.track-app{position:relative;background:var(--bg)}
 
 /* ---- the paper and light control (web/theme-toggle.js) ----
    One popover from the theme button on every page: the paper, then the light. It sits in the top
-   layer, drawn as a small sheet of its own. */
-.paper-menu{position:fixed;inset:auto;margin:0;width:268px;max-width:calc(100vw - 16px);padding:14px 16px 16px;background:var(--sheet);color:var(--ink);border:2px solid var(--ln);border-radius:var(--radius);box-shadow:0 22px 48px -22px rgba(0,0,0,.6);font-family:var(--sans);font-size:14px}
+   layer, drawn as a small sheet of its own: flat, its 2px frame carries it (final sweep). */
+.paper-menu{position:fixed;inset:auto;margin:0;width:268px;max-width:calc(100vw - 16px);padding:14px 16px 16px;background:var(--sheet);color:var(--ink);border:2px solid var(--ln);border-radius:var(--radius);box-shadow:none;font-family:var(--sans);font-size:14px}
 .paper-menu fieldset{border:0;margin:0;padding:0;min-width:0}
 .paper-menu fieldset+fieldset{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .paper-menu legend{padding:0;margin:0 0 9px;font-family:var(--display);font-stretch:80%;font-weight:600;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
