@@ -217,6 +217,11 @@
 html{scrollbar-color:var(--line) var(--bg)}
 a{text-underline-offset:.18em;text-decoration-thickness:1px}
 input,textarea{caret-color:var(--mint)}
+/* Code reads as typed. JetBrains Mono joins != into one symbol and => or -> into arrows through
+   contextual alternates, and a learner who copies code by eye cannot type those. Universal and
+   !important because the font shorthand resets the property, and many code rules use it. Archivo
+   and Fraunces draw nothing different without contextual alternates (checked in Chrome). */
+*,::before,::after{font-variant-ligatures:no-contextual!important}
 /* A placeholder is a hint in Fog, never the browser's grey (3.7:1 on Linen day). :where() keeps it
    at zero weight, so a field's own rule still wins. */
 :where(input,textarea)::placeholder{color:var(--muted);opacity:1}
