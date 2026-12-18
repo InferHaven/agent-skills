@@ -123,8 +123,8 @@ Optional fields the page shows when present (shapes and limits: `references/sess
   in place of code. The pick arrives as the `submit` event's `choice` (0-based). Keep which option
   is right out of `session.json`; on a wrong pick, retry without saying which one is right.
 - A step's `visual` (`flow` or `table` only) orients the learner before they try; a review's
-  `feedback.visual` (`trace`, `flow`, `compare` or `table`, on pass or retry only) shows what
-  prose keeps restating. At most one, never decoration, and never the answer.
+  `feedback.visual` (`trace`, `state`, `array`, `flow`, `compare` or `table`, on pass or retry
+  only) shows what prose keeps restating. At most one, never decoration, and never the answer.
 - A top-level `reference: [{"snippet": "…", "note": "…"}]` is the lesson's own card behind the
   Ref button: building blocks to combine, never the step's solution.
 - Open each step's `body_md` with the one question the step answers, then a blank line: the page

@@ -758,23 +758,93 @@ body.ed-zoom { overflow: hidden; }   /* freeze the page behind the overlay */
 .working:not([hidden]) { display: flex; }   /* `hidden` wins by default; show only when unset */
 .working-logo { flex: 0 0 auto; width: 22px; height: 22px; display: block; }
 
-/* ---- lesson visuals (trace / flow / compare) -------------------------------
+/* ---- lesson visuals --------------------------------------------------------
    Built as DOM by visuals.js, which is a byte copy of the hosted study screen's
    renderer. Token names differ between the two apps, so the CSS is written per
-   app against local variables rather than copied across. */
-.vis { border: 1px solid var(--line); border-radius: var(--radius); padding: 13px; margin: 14px 0; background: var(--panel-2); }
-.vis-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); margin-bottom: 10px; }
-.vis-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
-.vis-btn { background: transparent; border: 1px solid var(--line); color: var(--ink); border-radius: var(--radius); width: 26px; height: 26px; font-size: 15px; line-height: 1; cursor: pointer; }
+   app against local variables rather than copied across. This app has no .mono
+   class of its own, so the renderer's is defined here, inside the picture. */
+.vis .mono { font-family: var(--mono); }
+/* lesson visuals: trace, state, array, flow, compare and table, built as DOM by visuals.js. The
+   three frame widgets draw every frame up front into ONE grid cell, so the stage is as tall as
+   its tallest frame from the first paint and stepping never moves the page. Nothing here moves
+   by itself: a frame changes at once, and only Play, which the learner presses, steps on its own. */
+.vis { border: 1px solid var(--line); border-radius: var(--radius); padding: 13px; margin-top: 14px; background: var(--panel-2); min-width: 0; }
+.vis-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
+.vis-head:empty { display: none; }
+.vis-h, .vis-tag, .vis-colh, .vis-kind, .vis-line { font-family: var(--display); font-stretch: 80%; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.vis-h { font-size: 11.5px; }
+.vis-tag { font-size: 10.5px; border: 1px solid var(--line); border-radius: var(--radius); padding: 1px 6px; }
+.vis-status { font-size: 12px; color: var(--ink-soft); }
+.vis-status:empty { display: none; }
+.vis-ask { margin-left: auto; min-height: 32px; padding: 5px 9px; background: transparent; border: 1px solid transparent; border-radius: var(--radius); color: var(--ink-soft); font-family: var(--display); font-weight: 650; font-size: 13px; cursor: pointer; }
+.vis-ask:hover { color: var(--ink); border-color: var(--line); }
+.vis-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.vis-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 7px; background: transparent; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); font-family: var(--display); font-weight: 650; font-size: 13px; cursor: pointer; }
 .vis-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.vis-btn:disabled { opacity: .35; cursor: default; }
-.vis-count { font-size: 12px; color: var(--ink-soft); }
-.vis-cap { font-size: 12.5px; color: var(--ink-soft); margin-bottom: 9px; }
+.vis-btn:disabled { opacity: .5; cursor: default; }
+/* A pressed control (Play while it plays, Predict while it is on) takes a doubled line in the ink,
+   never the checked ink, which is for checked work. */
+.vis-btn.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.vis-btn-text { padding: 0 11px; }
+.vis-ico { display: block; width: 16px; height: 16px; }
+.vis-ico-line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.vis-ico-fill { fill: currentColor; }
+.vis-range { flex: 1 1 120px; min-width: 96px; height: 32px; margin: 0; accent-color: var(--ink); }
+.vis-count { min-width: 44px; text-align: center; font-size: 12px; color: var(--ink-soft); }
+.vis-predict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; font-size: 13px; color: var(--ink-soft); }
+.vis-predict[hidden] { display: none; }
+.vis-predict.hold { visibility: hidden; }
+.vis-stage { display: grid; }
+.vis-frame { grid-area: 1/1; min-width: 0; }
+.vis-frame:not(.on) { visibility: hidden; }
+.vis-cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 12.5px; color: var(--ink-soft); margin-bottom: 9px; }
+.vis-cap:empty { display: none; }
+.vis-line { font-size: 11px; }
+.vis-src { font-family: var(--mono); font-size: 12px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1px 6px; white-space: pre-wrap; word-break: break-all; }
+.vis-note { font-size: 12.5px; color: var(--ink-soft); margin: 9px 0 0; }
 .vis-grid { display: flex; flex-direction: column; gap: 4px; }
-.vis-row { display: flex; gap: 10px; padding: 5px 8px; border-radius: var(--radius); border: 1px solid transparent; font-size: 13px; }
-.vis-row.changed { border-color: var(--accent); background: color-mix(in srgb, var(--mint) 9%, transparent); }
-.vis-name { color: var(--ink-soft); min-width: 88px; flex: 0 0 auto; }
-.vis-val { color: var(--ink); word-break: break-all; }
+.vis-row, .vis-slotrow { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: var(--radius); border: 1px solid transparent; font-size: 13px; }
+.vis-row.changed, .vis-slotrow.changed { border-color: var(--accent); background: color-mix(in srgb, var(--mint) 9%, transparent); }
+.vis-name { color: var(--ink-soft); min-width: 88px; max-width: 50%; flex: 0 0 auto; overflow-wrap: anywhere; }
+.vis-val, .vis-slot { min-width: 3ch; color: var(--ink); word-break: break-all; }
+/* state: the names on the left, the objects they refer to on the right, and an arrow from each
+   reference's dot to its object. On a phone the objects go under the names and the arrows loop out
+   along the right edge, which is what the padding is for. */
+.vis-st-body { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 48px; padding-right: 18px; }
+.vis-names, .vis-objects { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.vis-objects { gap: 10px; }
+.vis-colh { font-size: 10.5px; margin-bottom: 2px; }
+.vis-scope { font-size: 11.5px; color: var(--ink-soft); margin-top: 6px; }
+.vis-slotrow { padding: 4px 8px; }
+.vis-slotrow .vis-name, .vis-key { min-width: 28px; color: var(--ink-soft); flex: 0 0 auto; }
+.vis-ref { display: inline-flex; align-items: center; gap: 6px; }
+.vis-ref .vis-ink { font-size: 11.5px; color: var(--ink-soft); }
+.vis-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: 0 0 auto; }
+.vis-obj { min-width: 120px; padding: 3px 4px 4px; border: 1px solid var(--ln); border-radius: var(--radius); background: var(--panel); }
+.vis-obj.changed { border-color: var(--accent); }
+.vis-obj-h { display: flex; align-items: baseline; gap: 8px; padding: 2px 4px 4px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+.vis-kind { font-size: 10.5px; }
+.vis-no { margin-left: auto; font-size: 11.5px; color: var(--ink-soft); }
+.vis-wires { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.vis-wire { fill: none; stroke: var(--ink-soft); stroke-width: 1.25; }
+/* array: one box per cell, its index above and the names that point at it below. A cell past the
+   end is dashed and is drawn only while a pointer stands on it; a marked cell takes a doubled line. */
+.vis-cells { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 4px; }
+.vis-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 44px; }
+.vis-idx { font-size: 11px; color: var(--ink-soft); }
+.vis-box { display: flex; align-items: center; justify-content: center; min-width: 44px; max-width: 160px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--ln); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: 13px; text-align: center; word-break: break-all; }
+.vis-cell.changed .vis-box { border-color: var(--accent); background: color-mix(in srgb, var(--mint) 12%, var(--panel)); }
+.vis-cell.mark .vis-box { box-shadow: inset 0 0 0 1px var(--ln); }
+.vis-cell.ghost .vis-box { border-style: dashed; border-color: var(--ink-soft); background: transparent; }
+.vis-ptrs { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 9px; }
+.vis-ptrs::before { content: ""; position: absolute; top: 0; left: 50%; margin-left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 6px solid var(--ink); }
+.vis-ptr { font-size: 12px; font-weight: 600; color: var(--ink); }
+.vis-ptr.changed { color: var(--accent); }
+/* predict mode: what changed in the frame is a blank until it is revealed. The blank keeps the
+   value's space, so revealing it moves nothing. */
+.vis-frame.masked .vis-row.changed .vis-val>*, .vis-frame.masked .vis-slotrow.changed .vis-slot>*, .vis-frame.masked .vis-cell.changed .vis-box>*, .vis-frame.masked .vis-obj.changed>*, .vis-frame.masked .vis-ptr.changed, .vis-frame.masked .vis-ptrs:not(:has(.vis-ptr:not(.changed))), .vis-frame.masked .vis-cell.ghost.changed { visibility: hidden; }
+.vis-frame.masked .vis-row.changed .vis-val, .vis-frame.masked .vis-slotrow.changed .vis-slot { border-bottom: 1px dashed var(--ink-soft); }
+.vis-frame.masked .vis-cell.changed .vis-box, .vis-frame.masked .vis-obj.changed { border-style: dashed; border-color: var(--ink-soft); background: transparent; }
 .vis-scroll { overflow-x: auto; }
 .vis-svg { width: 100%; min-width: 280px; height: auto; display: block; }
 .vis-node { fill: var(--panel); stroke: var(--line); stroke-width: 1; }

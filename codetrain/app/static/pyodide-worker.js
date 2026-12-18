@@ -107,8 +107,154 @@ function flushStreams(py, ns) {
   try { py.runPython(FLUSH_STREAMS, { globals: ns }); } catch (e) { /* the run's result stands */ }
 }
 
-self.onmessage = async (e) => {
-  const { id, code, entry, cases } = e.data;
+// A TRACE OF THE LEARNER'S OWN RUN, for a lesson picture that names variables to watch
+// (visuals.js mountTrace). The code runs under sys.settrace and every change to a watched name
+// becomes one frame: the line that just ran, the source of that line and the values after it.
+// Only the learner's own frames are followed (the compiled file name), so library internals cost
+// nothing and show nothing.
+//
+// It is bounded four ways, because it runs code the learner wrote: 24 frames (a written trace's
+// cap), 20,000 line events (a loop that never changes a watched name still ends), 3 seconds (the
+// worker takes one message at a time, so a Run pressed meanwhile waits for the trace), and the
+// run's timeout in runner.js. Hitting a bound stops the run there and says so (`truncated`).
+//
+// The harness has a namespace of its own and the learner's code runs in another, fresh, the same
+// rule as every Run: the tracer's names never reach the learner's code, and nothing from an earlier
+// run reaches either. The watch list arrives as JSON in a variable, never in the source, and holds
+// identifiers only, so it can never carry an expression. No backslash appears in the harness, so
+// the template literal hands Python exactly the text written here.
+const TRACE_LIMITS = [24, 20000, 120, 200, 3];   // frames, line events, characters a value and a line, seconds
+const WATCH_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const TRACE_HARNESS = `
+import sys as _sys, json as _json, reprlib as _reprlib, time as _time
+
+_watch = _json.loads(__ct_watch_json)
+_max_frames, _max_events, _max_text, _max_src, _max_seconds = _json.loads(__ct_limits_json)
+_lines = __ct_code.split(chr(10))
+_FILE = "<ct-trace>"
+_shown = _reprlib.Repr()
+_shown.maxstring = 60
+_shown.maxother = 60
+_shown.maxlong = 40
+_shown.maxlevel = 3
+_shown.maxdict = 6
+_shown.maxlist = _shown.maxtuple = _shown.maxset = _shown.maxfrozenset = 8
+_shown.maxdeque = _shown.maxarray = 8
+
+
+class _Stop(BaseException):
+    pass
+
+
+_frames = []
+_seen = {"events": 0, "truncated": False, "last": None, "deadline": 0.0}
+
+
+def _text(value):
+    try:
+        text = _shown.repr(value)
+    except Exception:
+        text = type(value).__name__
+    return text if len(text) <= _max_text else text[: _max_text - 1] + chr(8230)
+
+
+def _snap(frame, line):
+    found = {}
+    local, shared = frame.f_locals, frame.f_globals
+    for name in _watch:
+        if name in local:
+            found[name] = _text(local[name])
+        elif name in shared:
+            found[name] = _text(shared[name])
+    if not found:
+        return
+    key = tuple(sorted(found.items()))
+    if key == _seen["last"]:
+        return
+    if len(_frames) == _max_frames:
+        _seen["truncated"] = True
+        raise _Stop()
+    _seen["last"] = key
+    src = _lines[line - 1].strip() if 0 < line <= len(_lines) else ""
+    _frames.append({"line": line, "values": found, "src": src[:_max_src]})
+
+
+def _follow(frame, event, arg):
+    if event != "call" or frame.f_code.co_filename != _FILE:
+        return None
+    last = [None]
+
+    def _step(frame, event, arg):
+        _seen["events"] += 1
+        late = _seen["events"] % 256 == 0 and _time.monotonic() > _seen["deadline"]
+        if late or _seen["events"] > _max_events:
+            _seen["truncated"] = True
+            raise _Stop()
+        if event in ("line", "return"):
+            if last[0] is not None:
+                _snap(frame, last[0])
+            last[0] = frame.f_lineno if event == "line" else None
+        return _step
+
+    return _step
+
+
+_error, _error_line = None, None
+try:
+    _code = compile(__ct_code, _FILE, "exec")
+except SyntaxError as exc:
+    _code, _error, _error_line = None, "SyntaxError: " + str(exc.msg), exc.lineno
+if _code is not None:
+    _seen["deadline"] = _time.monotonic() + _max_seconds
+    _sys.settrace(_follow)
+    try:
+        exec(_code, __ct_ns)
+    except _Stop:
+        pass
+    except BaseException as exc:
+        _error = type(exc).__name__ + (": " + str(exc) if str(exc) else "")
+        _tb = exc.__traceback__
+        while _tb is not None:
+            if _tb.tb_frame.f_code.co_filename == _FILE:
+                _error_line = _tb.tb_lineno
+            _tb = _tb.tb_next
+    finally:
+        _sys.settrace(None)
+__ct_result = _json.dumps({"frames": _frames, "truncated": _seen["truncated"],
+                           "error": _error, "errorLine": _error_line})
+__ct_result
+`;
+
+async function traceRun(py, code, trace) {
+  const watch = (Array.isArray(trace.watch) ? trace.watch : [])
+    .filter((w) => typeof w === "string" && WATCH_NAME.test(w)).slice(0, 12);
+  if (!watch.length) return { frames: [], truncated: false, error: null, errorLine: null };
+  try { await py.loadPackagesFromImports(code); }
+  catch (e) { /* best effort, as in a Run: the traced run reports a real import error */ }
+  const ns = freshNamespace(py);
+  const harness = freshNamespace(py);
+  try {
+    harness.set("__ct_code", code);
+    harness.set("__ct_watch_json", JSON.stringify(watch));
+    harness.set("__ct_limits_json", JSON.stringify(TRACE_LIMITS));
+    harness.set("__ct_ns", ns);
+    const raw = await py.runPythonAsync(TRACE_HARNESS, { globals: harness });
+    flushStreams(py, ns);
+    return JSON.parse(raw);
+  } finally {
+    for (const d of [ns, harness]) { try { d.destroy(); } catch (e) { /* already gone */ } }
+  }
+}
+
+// ONE MESSAGE AT A TIME. Each handler awaits (loading, packages, the run), and a second message
+// arriving meanwhile used to start at once: two runs then shared one Pyodide, and each swapped the
+// stdout handler under the other. A trace starts on its own when feedback arrives, so a Run
+// pressed at that moment would have done exactly that. Every message now waits for the one before.
+let queue = Promise.resolve();
+self.onmessage = (e) => (queue = queue.then(() => handle(e), () => handle(e)));
+
+async function handle(e) {
+  const { id, code, entry, cases, trace } = e.data;
   const reply = (msg) => self.postMessage(Object.assign({ id }, msg));
   let out = "";
   let ns = null;
@@ -116,6 +262,11 @@ self.onmessage = async (e) => {
     const py = await ready(reply);
     py.setStdout({ batched: (s) => { out += s + "\n"; } });
     py.setStderr({ batched: (s) => { out += s + "\n"; } });
+
+    if (trace) {
+      reply({ result: { stdout: out, stderr: "", cases: [], trace: await traceRun(py, code, trace) } });
+      return;
+    }
 
     ns = freshNamespace(py);
     let topErr = null;
@@ -159,4 +310,4 @@ __json.dumps(__results)
     // of the tab.
     if (ns) { try { ns.destroy(); } catch (e) { /* already gone */ } }
   }
-};
+}

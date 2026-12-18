@@ -3,7 +3,7 @@
    client-side Run for Python/JS, structured test results, auto-review on Send. */
 
 import { createEditor } from "./editor.js";
-import { runCode, runtimeAvailable, runtimeLang, probeBash } from "./runner.js";
+import { runCode, runtimeAvailable, runtimeLang, probeBash, traceRun } from "./runner.js";
 import { VISUALS } from "./visuals.js";
 import { createLiveness, endingFor, isFinished } from "./liveness.js";
 import { playTrain } from "./train.js";
@@ -15,10 +15,45 @@ import { playTrain } from "./train.js";
    The renderers build DOM and set textContent, so a spec is never interpreted as markup here
    either. That matters more locally, not less: this page is served off the learner's own
    loopback, where a same-origin injection sits next to their workspace. */
-function mountVisual(host, spec) {
+function mountVisual(host, spec, opts) {
   if (!host || !spec) return;
   const fn = VISUALS[spec.widget];
-  if (fn) { try { fn(host, spec); } catch (e) { host.innerHTML = ""; } }
+  if (fn) { try { fn(host, spec, opts); } catch (e) { host.innerHTML = ""; } }
+}
+
+/* What a lesson picture may ask of this page, as on the hosted study screen. "Ask about this"
+   puts a starting sentence in the question box and never sends it. A trace that names variables
+   to watch is traced from the code submitted from this page, when it is one Python file: a lesson
+   of several files imports its siblings, which the browser's interpreter does not have, so its
+   trace keeps the tutor's written frames, labelled illustrative. */
+let lastSubmit = null;      // {code, lang} of the last single-file submission from this page
+function visualOpts(withRun) {
+  const opts = {};
+  if ($("note")) opts.onAsk = fillAsk;
+  if (withRun && lastSubmit && runtimeLang(lastSubmit.lang) === "python") {
+    const { code, lang } = lastSubmit;
+    opts.runTrace = (watch) => tracedRun(code, lang, watch);
+  }
+  return opts;
+}
+
+function fillAsk(text) {
+  const note = $("note");
+  if (!note) return;
+  const now = note.value.replace(/\s+$/, "");
+  note.value = now ? `${now} ${text}` : text;
+  note.focus();
+  try { note.setSelectionRange(note.value.length, note.value.length); } catch (e) { /* not a text field */ }
+}
+
+// One traced run per submission; a run that fails is remembered as nothing, so it is not retried.
+let traceMemo = null;
+function tracedRun(code, lang, watch) {
+  const key = JSON.stringify([lang, code, watch]);
+  if (!traceMemo || traceMemo.key !== key) {
+    traceMemo = { key, run: traceRun({ lang, code, watch }).catch(() => null) };
+  }
+  return traceMemo.run;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -262,6 +297,7 @@ function submit(reviewRequest) {
     const choice = mcqSelection();
     if (choice === null) return;
     lockSubmit();
+    lastSubmit = null;   // a concept check sends no code, so no earlier code is traced as its run
     post({ type: "submit", choice, note: $("note").value, mentions: extractMentions($("note").value) });
     $("note").value = "";
     toast("Answer sent — <b>reviewing…</b>");
@@ -270,6 +306,7 @@ function submit(reviewRequest) {
   lockSubmit();
   if (multiFiles.length > 1 && editor && activeFile) multiBuffers[activeFile] = editor.getValue();
   const primary = multiFiles.length > 1 ? (multiBuffers[multiFiles[0].file] || "") : editor.getValue();
+  lastSubmit = multiFiles.length > 1 ? null : { code: primary, lang: currentLang() };
   const _sub = { type: "submit", code: primary, note: $("note").value, client_tests: lastRun, review_request: !!reviewRequest, mentions: extractMentions($("note").value) };
   if (multiFiles.length > 1) _sub.files = multiBuffers;
   post(_sub);
@@ -786,7 +823,7 @@ function updateFeedback(fb) {
   if (!fb || !fb.status || fb.status === "none") { wrap.innerHTML = ""; return; }
   const label = { pass: "nice — that works", retry: "not yet — let's adjust", comment: "from your tutor" }[fb.status] || "from your tutor";
   wrap.innerHTML = `<div class="feedback ${fb.status}"><span class="tag">${label}</span><div class="md">${md(fb.md)}</div>${heldHtml(fb.held)}${checksHtml(fb.checks)}${fb.visual ? `<div id="fb-visual"></div>` : ""}</div>`;
-  mountVisual($("fb-visual"), fb.visual);
+  mountVisual($("fb-visual"), fb.visual, visualOpts(true));
   gloss(wrap, currentLang());
   // Make it obvious where the tutor replied (esp. nudges): pull it into view + flash once.
   const box = wrap.firstElementChild;
@@ -901,7 +938,7 @@ function buildStep(s) {
     <div class="hints" id="hints"><button class="hint-btn" id="hint-btn">Need a nudge?</button></div>`;
   revealedHints = 0;
   wireHints(hints, step.hints_held || []);
-  mountVisual($("step-visual"), step.visual);
+  mountVisual($("step-visual"), step.visual, visualOpts(false));
   gloss(el, currentLang());
   wireRepoFiles(el, s);
 

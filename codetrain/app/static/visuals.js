@@ -1,10 +1,10 @@
-/* CodeTrain — lesson visuals: trace, flow, compare.
+/* CodeTrain — lesson visuals: trace, state, array, flow, compare, table.
 
    These are the data-driven half of the DEMOS registry in study.js. `tokenizer` and `attention`
-   are bespoke widgets for one course; these three take a spec and draw whatever it describes, so
-   any lesson can ask for a picture without anyone writing a new renderer. The tutor may attach
-   one to its feedback after a submission (see services/tutor_engine.py::_delta_for), and a
-   curated reading step may declare one in courses.py.
+   are bespoke widgets for one course; these take a spec and draw whatever it describes, so any
+   lesson can ask for a picture without anyone writing a new renderer. The tutor may attach one to
+   its feedback after a submission (see services/tutor_engine.py::_delta_for), and a curated
+   reading step may declare one in courses.py.
 
    THE RULE THAT MATTERS: a spec is data, never markup. Every string here reaches the document
    through textContent or a DOM property, and nothing in this file concatenates a spec value into
@@ -13,10 +13,65 @@
    study page runs with 'unsafe-eval' and 'unsafe-inline' style for Pyodide, so an injection here
    would be an unusually expensive one.
 
-   All three degrade to nothing rather than throwing: a picture is an aid, and a broken aid must
+   THE PAGE DRAWS THE INTERACTION AND THE MODEL SENDS ONLY DATA. The three frame widgets (trace,
+   state, array) share one stepper: back, play, forward, a scrubber, the arrow keys, and a predict
+   mode that hides what changed in a frame until the learner reveals it. "Ask about this" puts a
+   starting sentence in the page's question box and never sends it. None of that is in a spec, so
+   nothing a model writes can change how a control behaves.
+
+   A TRACE MAY BE THE LEARNER'S OWN RUN. When a trace names variables to `watch` and the page can
+   run Python, the page traces the code the learner submitted (opts.runTrace: sys.settrace in the
+   Pyodide worker) and shows that run, labelled as theirs. A written trace is labelled
+   illustrative, because it is the tutor's account of what the code does and not a record of it.
+
+   All of them degrade to nothing rather than throwing: a picture is an aid, and a broken aid must
    never take the lesson down with it. mountDemo already try/catches, this is the second lock. */
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const PLAY_MS = 1100;
+const MAX_RUN_FRAMES = 24, MAX_RUN_VALUES = 12, MAX_RUN_TEXT = 120, MAX_RUN_SRC = 200;
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+let instances = 0;   // one arrowhead id per drawn frame, so two pictures never share a marker
+
+/* Writer copy, placed word for word. Wording changes go back through the writer (`pw.py
+   --revise`) and the register row names the run; nobody edits a value here by hand. `{name}`
+   parts are filled by code. Both pages load this file, so the words are the same on each. */
+export const VIS_COPY = {
+  stepBack: "Back one frame",
+  stepForward: "Forward one frame",
+  play: "Play",
+  pause: "Pause",
+  scrub: "Frame slider",
+  stepOf: "Frame {step} of {total}",
+  predict: "Predict",
+  reveal: "Reveal",
+  predictHint: "Guess what changed, then press Reveal or Forward to see it.",
+  ask: "Ask about this",
+  askFrame: "In the picture from this review, frame {step} of {total} shows {state}:",
+  askFrameLine: "In the picture from this review, frame {step} of {total} shows {state} after line {line} ran:",
+  askPicture: "About the picture in this review:",
+  fromRun: "Your run",
+  illustrative: "Illustration",
+  tracing: "Running your code",
+  showRun: "Switch to your run",
+  truncated: "Your run was cut short; this trace shows {count} of your code's changes.",
+  stopped: "The run stopped at line {line} with {error}.",
+  stoppedNoLine: "The run stopped with {error}.",
+  line: "Line {line}",
+  names: "Names",
+  objects: "Objects",
+  refersTo: "refers to {object}",
+  object: "object {n}",
+  pastEnd: "past the end of the list",
+  emptyCell: "empty string",
+  picture: "Picture",
+};
+
+function t(key, tokens) {
+  const raw = Object.prototype.hasOwnProperty.call(VIS_COPY, key) ? VIS_COPY[key] : key;
+  return String(raw).replace(/\{(\w+)\}/g, (whole, name) =>
+    (tokens && Object.prototype.hasOwnProperty.call(tokens, name) ? String(tokens[name]) : whole));
+}
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -31,12 +86,67 @@ function svgEl(tag, attrs) {
   return node;
 }
 
-function shell(host, spec, kind) {
+// className strings rather than classList, so this file asks as little of a DOM as it can.
+function setClass(node, cls, on) {
+  const list = String(node.className || "").split(/\s+/).filter((c) => c && c !== cls);
+  if (on) list.push(cls);
+  node.className = list.join(" ");
+}
+
+/* Drawn controls, never glyphs (DESIGN.md): a chevron is a stroked path and play is a filled
+   triangle, both in currentColor so a control's state colours its icon. */
+const ICONS = {
+  back: [["path", { d: "M10 3.5 5.5 8l4.5 4.5", class: "vis-ico-line" }]],
+  forward: [["path", { d: "M6 3.5 10.5 8 6 12.5", class: "vis-ico-line" }]],
+  play: [["path", { d: "M5 3.2v9.6L12.6 8z", class: "vis-ico-fill" }]],
+  pause: [["rect", { x: 4, y: 3.5, width: 2.6, height: 9, class: "vis-ico-fill" }],
+          ["rect", { x: 9.4, y: 3.5, width: 2.6, height: 9, class: "vis-ico-fill" }]],
+};
+
+function icon(name) {
+  const svg = svgEl("svg", { viewBox: "0 0 16 16", width: 16, height: 16, class: "vis-ico",
+                             "aria-hidden": "true", focusable: "false" });
+  for (const [tag, attrs] of ICONS[name]) svg.appendChild(svgEl(tag, attrs));
+  return svg;
+}
+
+function button(cls, label, iconName) {
+  const b = el("button", cls);
+  b.type = "button";
+  if (iconName) {
+    b.appendChild(icon(iconName));
+    b.setAttribute("aria-label", label);
+  } else {
+    b.textContent = label;
+  }
+  return b;
+}
+
+/* The box and its header: the title, whatever the widget adds beside it (a frame widget's origin
+   tag and status), then the ask button. A header with nothing in it is hidden by CSS (:empty).
+
+   "Ask about this" only ever FILLS the page's question box (opts.onAsk) and never sends: the
+   learner reads what it wrote, finishes the question and decides whether to ask it. */
+function shell(host, spec, kind, opts, askText, extras) {
   host.textContent = "";
-  const box = el("div", `vis vis-${kind}`);
-  if (spec.title) box.appendChild(el("div", "vis-h mono", spec.title));
+  // The widget's name is an attribute, not a class: a class named after the widget can be the
+  // name of a part inside a picture (`vis-table` is the table itself), and the box took its layout.
+  const box = el("div", "vis");
+  box.setAttribute("data-widget", kind);
+  const head = el("div", "vis-head");
+  if (spec.title) head.appendChild(el("div", "vis-h", spec.title));
+  for (const node of extras || []) head.appendChild(node);
+  if (askText && opts && typeof opts.onAsk === "function") {
+    const ask = button("vis-ask", t("ask"));
+    ask.onclick = () => {
+      const text = askText();
+      opts.onAsk(/\s$/.test(text) ? text : `${text} `);
+    };
+    head.appendChild(ask);
+  }
+  box.appendChild(head);
   host.appendChild(box);
-  return box;
+  return { box, head };
 }
 
 /* Wrap a label into at most `maxLines` lines of roughly `perLine` characters. SVG has no text
@@ -64,52 +174,521 @@ function wrap(text, perLine, maxLines) {
   return lines.length ? lines : [""];
 }
 
-// --- trace: state changing, one frame at a time -----------------------------------------------
+const short = (text) => {
+  const s = String(text);
+  return s.length > 40 ? `${s.slice(0, 39)}…` : s;
+};
 
-export function mountTrace(host, spec) {
-  const frames = spec && spec.frames;
-  if (!Array.isArray(frames) || !frames.length) return;
-  const box = shell(host, spec, "trace");
+// --- the stepper the three frame widgets share ------------------------------------------------
 
-  const nav = el("div", "vis-nav");
-  const prev = el("button", "vis-btn", "‹");
-  const next = el("button", "vis-btn", "›");
-  const count = el("span", "vis-count mono");
-  prev.type = next.type = "button";
-  prev.setAttribute("aria-label", "Previous frame");
-  next.setAttribute("aria-label", "Next frame");
-  nav.append(prev, count, next);
+/* The caption a frame carries: its line, then either the source of that line (a run from the
+   learner's own code knows it) or the tutor's caption. */
+function caption(frame) {
+  const cap = el("div", "vis-cap");
+  if (frame.line) cap.appendChild(el("span", "vis-line", t("line", { line: frame.line })));
+  if (frame.src) cap.appendChild(el("code", "vis-src mono", frame.src));
+  else if (frame.caption) cap.appendChild(el("span", "vis-cap-t", frame.caption));
+  return cap;
+}
 
-  const caption = el("div", "vis-cap");
-  const grid = el("div", "vis-grid");
-  box.append(nav, caption, grid);
+/* Every frame is drawn up front into ONE grid cell, so the stage is as tall as its tallest frame
+   from the first paint and stepping never moves the page under the reader. Only the current frame
+   is visible; the others keep their space with visibility:hidden, which also takes them out of
+   the accessibility tree.
 
+   PREDICT MODE hides what changed in a frame until the learner reveals it: the second press of
+   Forward, or Reveal, shows it. A frame already seen stays revealed, and a frame where nothing
+   changed has nothing to hide. Play is off while predicting, because predicting is the learner's
+   pace and not a timer's. */
+function mountFrames(host, spec, kind, opts, run, draw, summarize) {
+  const frames = run.frames;
+  const n = frames.length;
   let at = 0;
-  const draw = () => {
-    const frame = frames[at] || {};
-    count.textContent = `${at + 1} / ${frames.length}`;
-    const line = frame.line ? `line ${frame.line}` : "";
-    caption.textContent = [line, frame.caption].filter(Boolean).join(" · ");
-    caption.style.display = caption.textContent ? "" : "none";
+  let predicting = false;
+  let timer = null;
+  const revealed = new Set([0]);
+  const ctl = { touched: false };
 
-    // Diffing against the previous frame is the entire point of a trace: the learner should be
-    // able to see WHICH value moved without reading all twelve of them.
-    const before = at > 0 ? (frames[at - 1] || {}).values || {} : null;
-    grid.textContent = "";
-    const values = frame.values || {};
-    for (const name in values) {
-      const changed = before && before[name] !== values[name];
-      const row = el("div", `vis-row${changed ? " changed" : ""}`);
-      row.append(el("span", "vis-name mono", name), el("span", "vis-val mono", values[name]));
-      grid.appendChild(row);
-    }
-    prev.disabled = at === 0;
-    next.disabled = at === frames.length - 1;
+  const tag = el("span", "vis-tag", t(run.origin === "run" ? "fromRun" : "illustrative"));
+  const status = el("span", "vis-status", run.status ? t(run.status) : "");
+  status.setAttribute("aria-live", "polite");
+  const { box, head } = shell(host, spec, kind, opts, () => {
+    const frame = frames[at];
+    return t(frame.line ? "askFrameLine" : "askFrame", {
+      step: at + 1, total: n, line: frame.line, state: summarize(frame, at > 0 ? frames[at - 1] : null),
+    });
+  }, [tag, status]);
+
+  const stage = el("div", "vis-stage");
+  stage.setAttribute("role", "group");
+  stage.setAttribute("aria-label", spec.title || t("picture"));
+  const drawn = frames.map((frame, i) => {
+    const out = draw(frame, i > 0 ? frames[i - 1] : null, ++instances);
+    out.node.className = `${out.node.className} vis-frame`.trim();
+    stage.appendChild(out.node);
+    return out;
+  });
+
+  const masked = (i) => predicting && !revealed.has(i) && drawn[i].changes > 0;
+  const afterDraw = () => {
+    const current = drawn[at];
+    if (current && current.after) current.after(masked(at));
   };
 
-  prev.onclick = () => { if (at > 0) { at -= 1; draw(); } };
-  next.onclick = () => { if (at < frames.length - 1) { at += 1; draw(); } };
-  draw();
+  let back, playBtn, fwd, range, count, predictBtn, predictRow, reveal;
+  function render() {
+    drawn.forEach((out, i) => {
+      setClass(out.node, "on", i === at);
+      setClass(out.node, "masked", i === at && masked(i));
+    });
+    if (n > 1) {
+      count.textContent = `${at + 1} / ${n}`;
+      range.value = String(at + 1);
+      range.setAttribute("aria-valuetext", t("stepOf", { step: at + 1, total: n }));
+      back.disabled = at === 0;
+      fwd.disabled = at === n - 1 && !masked(at);
+      playBtn.disabled = predicting;
+      setClass(predictRow, "hold", !masked(at));
+    }
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(afterDraw);
+    else afterDraw();
+  }
+
+  if (n > 1) {
+    const steps = el("div", "vis-steps");
+    back = button("vis-btn", t("stepBack"), "back");
+    playBtn = button("vis-btn", t("play"), "play");
+    fwd = button("vis-btn", t("stepForward"), "forward");
+    range = el("input", "vis-range");
+    range.type = "range";
+    range.min = "1";
+    range.max = String(n);
+    range.step = "1";
+    range.setAttribute("aria-label", t("scrub"));
+    count = el("span", "vis-count mono");
+    count.setAttribute("aria-hidden", "true");
+    predictBtn = button("vis-btn vis-btn-text", t("predict"));
+    predictBtn.setAttribute("aria-pressed", "false");
+    steps.append(back, playBtn, fwd, range, count, predictBtn);
+
+    predictRow = el("div", "vis-predict hold");
+    reveal = button("vis-btn vis-btn-text", t("reveal"));
+    predictRow.append(el("span", "vis-predict-t", t("predictHint")), reveal);
+    predictRow.hidden = true;
+    box.append(steps, predictRow);
+
+    const setPlaying = (on) => {
+      playBtn.textContent = "";
+      playBtn.appendChild(icon(on ? "pause" : "play"));
+      playBtn.setAttribute("aria-label", t(on ? "pause" : "play"));
+      setClass(playBtn, "on", on);
+    };
+    const stop = () => {
+      if (timer) clearInterval(timer);
+      timer = null;
+      setPlaying(false);
+    };
+    const step = (i) => {
+      at = Math.max(0, Math.min(n - 1, i));
+      if (!predicting) revealed.add(at);
+      render();
+    };
+    const forward = () => {
+      if (masked(at)) { revealed.add(at); render(); return; }
+      if (at < n - 1) step(at + 1);
+    };
+    const play = () => {
+      if (predicting) return;
+      if (at === n - 1) step(0);
+      setPlaying(true);
+      timer = setInterval(() => {
+        if (box.isConnected === false || at >= n - 1) { stop(); return; }
+        step(at + 1);
+        if (at >= n - 1) stop();
+      }, PLAY_MS);
+    };
+    const touch = (fn) => (...args) => { ctl.touched = true; fn(...args); };
+
+    back.onclick = touch(() => { stop(); step(at - 1); });
+    fwd.onclick = touch(() => { stop(); forward(); });
+    playBtn.onclick = touch(() => (timer ? stop() : play()));
+    range.oninput = touch(() => { stop(); step(Number(range.value) - 1); });
+    reveal.onclick = touch(() => { revealed.add(at); render(); });
+    predictBtn.onclick = touch(() => {
+      stop();
+      predicting = !predicting;
+      predictBtn.setAttribute("aria-pressed", String(predicting));
+      setClass(predictBtn, "on", predicting);
+      predictRow.hidden = !predicting;
+      revealed.clear();
+      for (let i = 0; i < n; i += 1) if (!predicting || i <= at) revealed.add(i);
+      render();
+    });
+    /* The keys work wherever focus is inside the picture. The scrubber keeps its own arrow keys,
+       and Space on a button presses that button, so Space only plays from the stage itself. */
+    stage.tabIndex = 0;
+    box.onkeydown = (e) => {
+      const tagName = String((e.target && e.target.tagName) || "").toLowerCase();
+      if (tagName === "input" || tagName === "textarea") return;
+      let handled = true;
+      if (e.key === "ArrowRight") { stop(); forward(); }
+      else if (e.key === "ArrowLeft") { stop(); step(at - 1); }
+      else if (e.key === "Home") { stop(); step(0); }
+      else if (e.key === "End") { stop(); step(n - 1); }
+      else if ((e.key === " " || e.key === "Spacebar") && tagName !== "button") (timer ? stop() : play());
+      else handled = false;
+      if (handled) {
+        ctl.touched = true;
+        if (e.preventDefault) e.preventDefault();
+      }
+    };
+  }
+
+  box.appendChild(stage);
+  for (const note of run.notes || []) box.appendChild(el("p", "vis-note", note));
+
+  // A picture drawn from measured positions (the state widget's arrows) redraws when its box
+  // changes size, and once the fonts are in, since a late font moves every edge.
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => {
+      if (box.isConnected === false) { ro.disconnect(); return; }
+      afterDraw();
+    });
+    ro.observe(stage);
+  }
+  if (typeof document !== "undefined" && document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(afterDraw, () => {});
+  }
+
+  ctl.setStatus = (text) => { status.textContent = text || ""; };
+  ctl.offer = (label, fn) => {
+    const b = button("vis-btn vis-btn-text", label);
+    b.onclick = fn;
+    head.appendChild(b);
+  };
+  render();
+  return ctl;
+}
+
+// --- trace: values changing, one frame at a time ------------------------------------------------
+
+function drawTraceFrame(frame, prev) {
+  const node = el("div", "vis-tr");
+  node.appendChild(caption(frame));
+  const grid = el("div", "vis-grid");
+  const before = prev ? prev.values || {} : null;
+  const values = frame.values || {};
+  let changes = 0;
+  for (const name of Object.keys(values)) {
+    // Diffing against the previous frame is the entire point of a trace: the learner should be
+    // able to see WHICH value moved without reading all twelve of them.
+    const changed = before !== null && before[name] !== values[name];
+    if (changed) changes += 1;
+    const row = el("div", `vis-row${changed ? " changed" : ""}`);
+    const val = el("span", "vis-val mono");
+    val.appendChild(el("span", "vis-ink", values[name]));
+    row.append(el("span", "vis-name mono", name), val);
+    grid.appendChild(row);
+  }
+  node.appendChild(grid);
+  return { node, changes };
+}
+
+function summarizeTrace(frame, prev) {
+  const values = frame.values || {};
+  const names = Object.keys(values);
+  const moved = prev ? names.filter((k) => (prev.values || {})[k] !== values[k]) : [];
+  return (moved.length ? moved : names).slice(0, 4).map((k) => `${k} = ${short(values[k])}`).join(", ");
+}
+
+/* What the page's tracer sent back, held to the same caps as a written trace. The run is the
+   learner's own code in their own tab, so it never passed the server validator, and it does not
+   need to: every string still lands as text. The caps are what keep a picture readable. */
+function fromRun(result) {
+  if (!result || !Array.isArray(result.frames)) return null;
+  const frames = [];
+  for (const raw of result.frames.slice(0, MAX_RUN_FRAMES)) {
+    if (!raw || typeof raw.values !== "object" || raw.values === null) continue;
+    const values = {};
+    for (const name of Object.keys(raw.values).slice(0, MAX_RUN_VALUES)) {
+      values[String(name).slice(0, MAX_RUN_TEXT)] = String(raw.values[name]).slice(0, MAX_RUN_TEXT);
+    }
+    if (!Object.keys(values).length) continue;
+    const frame = { values };
+    if (Number.isInteger(raw.line) && raw.line > 0) frame.line = raw.line;
+    if (typeof raw.src === "string" && raw.src.trim()) frame.src = raw.src.trim().slice(0, MAX_RUN_SRC);
+    frames.push(frame);
+  }
+  if (!frames.length) return null;
+  const notes = [];
+  if (result.truncated) notes.push(t("truncated", { count: frames.length }));
+  if (typeof result.error === "string" && result.error.trim()) {
+    const error = result.error.trim().slice(0, MAX_RUN_TEXT);
+    notes.push(Number.isInteger(result.errorLine) && result.errorLine > 0
+      ? t("stopped", { line: result.errorLine, error })
+      : t("stoppedNoLine", { error }));
+  }
+  return { frames, origin: "run", notes };
+}
+
+export function mountTrace(host, spec, opts) {
+  const frames = spec && spec.frames;
+  if (!Array.isArray(frames) || !frames.length) return undefined;
+  const options = opts || {};
+  const watch = Array.isArray(spec.watch)
+    ? spec.watch.filter((w) => typeof w === "string" && IDENT.test(w)).slice(0, MAX_RUN_VALUES)
+    : [];
+  const live = watch.length > 0 && typeof options.runTrace === "function";
+  const ctl = mountFrames(host, spec, "trace", options,
+    { frames, origin: "written", status: live ? "tracing" : null }, drawTraceFrame, summarizeTrace);
+  if (!live) return ctl;
+
+  let pending;
+  try { pending = Promise.resolve(options.runTrace(watch)); } catch (e) { pending = Promise.resolve(null); }
+  pending.then((result) => {
+    if (host.isConnected === false) return;
+    const run = fromRun(result);
+    ctl.setStatus("");
+    if (!run) return;
+    const show = () => mountFrames(host, spec, "trace", options, run, drawTraceFrame, summarizeTrace);
+    // Swapping the picture under somebody who is already stepping through it would lose their
+    // place, so once they have touched it the run waits behind a button.
+    if (ctl.touched) ctl.offer(t("showRun"), show);
+    else show();
+  }, () => ctl.setStatus(""));
+  return ctl;
+}
+
+// --- state: names, the objects they refer to, and what a change reaches -------------------------
+
+/* Objects are numbered in the order they first appear across the whole picture, so object 2 is
+   the same object on every frame and a reference can be read without its arrow. */
+function objectNumbers(frames) {
+  const numbers = new Map();
+  for (const frame of frames) {
+    for (const obj of frame.objects || []) {
+      if (!numbers.has(obj.id)) numbers.set(obj.id, numbers.size + 1);
+    }
+  }
+  return numbers;
+}
+
+function objectName(obj, numbers) {
+  const no = numbers.get(obj.id) || "";
+  return obj.kind ? `${obj.kind} ${no}` : t("object", { n: no });
+}
+
+function sameSlot(a, b) {
+  return Boolean(a) && Boolean(b) && a.value === b.value && a.ref === b.ref;
+}
+
+function drawStateFrame(numbers) {
+  return (frame, prev, id) => {
+    const node = el("div", "vis-st");
+    node.appendChild(caption(frame));
+    const body = el("div", "vis-st-body");
+    const objects = frame.objects || [];
+    const byId = new Map(objects.map((o) => [o.id, o]));
+    const prevNames = new Map(((prev && prev.names) || []).map((s) => [`${s.scope || ""}\u0000${s.name}`, s]));
+    const prevObjects = new Map(((prev && prev.objects) || []).map((o) => [o.id, o]));
+    const refs = [];
+    const boxes = new Map();
+    let changes = 0;
+
+    const slot = (item, changed) => {
+      const cell = el("span", "vis-slot");
+      if (item.ref != null) {
+        const target = byId.get(item.ref);
+        const ref = el("span", "vis-ref");
+        const dot = el("span", "vis-dot");
+        // The number first and the dot last, so the arrow leaves from the dot and never runs
+        // through the number.
+        ref.append(el("span", "vis-ink mono", String(numbers.get(item.ref) || "")), dot);
+        if (target) ref.appendChild(el("span", "vh", t("refersTo", { object: objectName(target, numbers) })));
+        cell.appendChild(ref);
+        refs.push({ dot, to: item.ref, hidden: changed });
+      } else {
+        cell.appendChild(el("span", "vis-ink mono", item.value == null ? "" : String(item.value)));
+      }
+      return cell;
+    };
+
+    const namesCol = el("div", "vis-names");
+    namesCol.appendChild(el("div", "vis-colh", t("names")));
+    let scope;
+    for (const item of frame.names || []) {
+      if ((item.scope || "") !== (scope || "")) {
+        scope = item.scope || "";
+        if (scope) namesCol.appendChild(el("div", "vis-scope mono", scope));
+      }
+      const was = prevNames.get(`${item.scope || ""}\u0000${item.name}`);
+      const changed = prev !== null && !sameSlot(was, item);
+      if (changed) changes += 1;
+      const row = el("div", `vis-slotrow${changed ? " changed" : ""}`);
+      row.append(el("span", "vis-name mono", item.name), slot(item, changed));
+      namesCol.appendChild(row);
+    }
+    body.appendChild(namesCol);
+
+    if (objects.length) {
+      const objsCol = el("div", "vis-objects");
+      objsCol.appendChild(el("div", "vis-colh", t("objects")));
+      for (const obj of objects) {
+        const old = prevObjects.get(obj.id);
+        const isNew = prev !== null && !old;
+        const boxEl = el("div", `vis-obj${isNew ? " changed" : ""}`);
+        const objHead = el("div", "vis-obj-h");
+        if (obj.kind) objHead.appendChild(el("span", "vis-kind", obj.kind));
+        objHead.appendChild(el("span", "vis-no mono", String(numbers.get(obj.id) || "")));
+        boxEl.appendChild(objHead);
+        (obj.items || []).forEach((item, i) => {
+          const before = old ? (old.items || [])[i] : undefined;
+          const changed = prev !== null && (isNew || !sameSlot(before, item) || (before && before.key !== item.key));
+          if (changed) changes += 1;
+          const row = el("div", `vis-slotrow${changed ? " changed" : ""}`);
+          row.append(el("span", "vis-key mono", item.key != null ? item.key : String(i)), slot(item, changed));
+          boxEl.appendChild(row);
+        });
+        boxes.set(obj.id, boxEl);
+        objsCol.appendChild(boxEl);
+      }
+      body.appendChild(objsCol);
+    }
+
+    /* The arrows are measured, not computed: the names and objects are ordinary boxes that wrap
+       and stack with the page, and an overlay draws from each reference's dot to its object. A
+       target to the right gets a plain curve; anything else (the stacked layout on a phone, an
+       object pointing at another object) loops out along the right edge and comes in from
+       there. A masked reference draws no arrow, because where it points is part of the answer. */
+    const svg = svgEl("svg", { class: "vis-wires", "aria-hidden": "true", focusable: "false" });
+    const markerId = `vis-wire-head-${id}`;
+    const defs = svgEl("defs");
+    const marker = svgEl("marker", {
+      id: markerId, viewBox: "0 0 8 8", refX: 7, refY: 4,
+      markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
+    });
+    marker.appendChild(svgEl("path", { d: "M0 0 L8 4 L0 8 z", class: "vis-arrowhead" }));
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+    body.appendChild(svg);
+    node.appendChild(body);
+
+    const after = (masked) => {
+      if (typeof body.getBoundingClientRect !== "function") return;
+      const base = body.getBoundingClientRect();
+      if (!base.width) return;
+      while (svg.lastChild && svg.lastChild !== defs) svg.removeChild(svg.lastChild);
+      svg.setAttribute("width", base.width);
+      svg.setAttribute("height", base.height);
+      svg.setAttribute("viewBox", `0 0 ${base.width} ${base.height}`);
+      let loops = 0;
+      for (const ref of refs) {
+        const target = boxes.get(ref.to);
+        if (!target || (masked && ref.hidden)) continue;
+        const a = ref.dot.getBoundingClientRect();
+        const b = target.getBoundingClientRect();
+        const sx = a.left + a.width / 2 - base.left, sy = a.top + a.height / 2 - base.top;
+        const left = b.left - base.left, right = b.right - base.left, ty = b.top - base.top + 14;
+        let d;
+        if (left > sx + 12) {
+          const dx = Math.max(16, (left - sx) / 2);
+          d = `M${sx} ${sy} C${sx + dx} ${sy} ${left - dx} ${ty} ${left - 1} ${ty}`;
+        } else {
+          const mx = Math.min(base.width - 3, Math.max(sx, right) + 16 + 6 * loops);
+          loops += 1;
+          d = `M${sx} ${sy} C${mx} ${sy} ${mx} ${ty} ${right + 1} ${ty}`;
+        }
+        svg.appendChild(svgEl("path", { d, class: "vis-wire", "marker-end": `url(#${markerId})` }));
+      }
+    };
+    return { node, changes, after };
+  };
+}
+
+function summarizeState(numbers) {
+  return (frame, prev) => {
+    const objects = new Map((frame.objects || []).map((o) => [o.id, o]));
+    const prevNames = new Map(((prev && prev.names) || []).map((s) => [`${s.scope || ""}\u0000${s.name}`, s]));
+    const names = frame.names || [];
+    const moved = prev ? names.filter((s) => !sameSlot(prevNames.get(`${s.scope || ""}\u0000${s.name}`), s)) : [];
+    return (moved.length ? moved : names).slice(0, 4).map((s) => {
+      const shown = s.ref != null && objects.has(s.ref) ? objectName(objects.get(s.ref), numbers) : short(s.value);
+      return `${s.name} = ${shown}`;
+    }).join(", ");
+  };
+}
+
+export function mountState(host, spec, opts) {
+  const frames = spec && spec.frames;
+  if (!Array.isArray(frames) || !frames.length) return undefined;
+  if (!frames.every((f) => f && Array.isArray(f.names) && f.names.length)) return undefined;
+  const numbers = objectNumbers(frames);
+  return mountFrames(host, spec, "state", opts || {}, { frames, origin: "written" },
+    drawStateFrame(numbers), summarizeState(numbers));
+}
+
+// --- array: cells, their indices, and the names that point into them ----------------------------
+
+function drawArrayFrame(frame, prev) {
+  const node = el("div", "vis-ar");
+  node.appendChild(caption(frame));
+  const row = el("div", "vis-cells");
+  const cells = frame.cells || [];
+  const before = prev ? prev.cells || [] : null;
+  const pointers = frame.pointers || [];
+  const marks = new Set(frame.marks || []);
+  const wasAt = new Map(((prev && prev.pointers) || []).map((p) => [p.name, p.index]));
+  // One past the end is drawn only when a pointer stands there: it is a real position, and the
+  // off-by-one this widget is for usually lives on it.
+  const reach = pointers.reduce((m, p) => Math.max(m, p.index), -1);
+  const count = reach >= cells.length ? cells.length + 1 : cells.length;
+  // A past-the-end cell the frame before did not draw is a change like any other, so predict mode
+  // blanks it with the pointer that put it there; otherwise the cell would give the answer away.
+  const hadGhost = before !== null && before.length === cells.length
+    && ((prev && prev.pointers) || []).some((p) => p.index === before.length);
+  let changes = 0;
+  for (let i = 0; i < count; i += 1) {
+    const ghost = i >= cells.length;
+    const changed = before !== null && (ghost ? !hadGhost : before[i] !== cells[i]);
+    if (changed) changes += 1;
+    const cls = ["vis-cell", changed && "changed", marks.has(i) && "mark", ghost && "ghost"].filter(Boolean);
+    const cell = el("div", cls.join(" "));
+    cell.appendChild(el("span", "vis-idx mono", String(i)));
+    const value = el("span", "vis-box mono");
+    if (ghost) value.appendChild(el("span", "vh", t("pastEnd")));
+    else if (cells[i] === "") value.appendChild(el("span", "vh", t("emptyCell")));
+    else value.appendChild(el("span", "vis-ink", cells[i]));
+    cell.appendChild(value);
+    const here = pointers.filter((p) => p.index === i);
+    if (here.length) {
+      const ptrs = el("span", "vis-ptrs");
+      for (const p of here) {
+        const moved = prev !== null && wasAt.get(p.name) !== p.index;
+        if (moved) changes += 1;
+        ptrs.appendChild(el("span", `vis-ptr mono${moved ? " changed" : ""}`, p.name));
+      }
+      cell.appendChild(ptrs);
+    }
+    row.appendChild(cell);
+  }
+  node.appendChild(row);
+  return { node, changes };
+}
+
+function summarizeArray(frame) {
+  const cells = frame.cells || [];
+  const shown = cells.slice(0, 8).map((c) => short(c || "")).join(", ");
+  const parts = [`[${shown}${cells.length > 8 ? ", …" : ""}]`];
+  for (const p of (frame.pointers || []).slice(0, 4)) parts.push(`${p.name} = ${p.index}`);
+  return parts.join(", ");
+}
+
+export function mountArray(host, spec, opts) {
+  const frames = spec && spec.frames;
+  if (!Array.isArray(frames) || !frames.length) return undefined;
+  if (!frames.every((f) => f && Array.isArray(f.cells) && f.cells.length)) return undefined;
+  return mountFrames(host, spec, "array", opts || {}, { frames, origin: "written" },
+    drawArrayFrame, summarizeArray);
 }
 
 // --- flow: how the parts connect ---------------------------------------------------------------
@@ -181,26 +760,34 @@ function layerNodes(nodes, edges) {
   return columns.filter(Boolean);
 }
 
-export function mountFlow(host, spec) {
+const askPicture = () => t("askPicture");
+
+export function mountFlow(host, spec, opts) {
   const nodes = spec && spec.nodes;
   const edges = (spec && spec.edges) || [];
   if (!Array.isArray(nodes) || !nodes.length) return;
-  const box = shell(host, spec, "flow");
+  const { box } = shell(host, spec, "flow", opts, askPicture);
 
   const columns = layerNodes(nodes, edges);
   const tallest = Math.max(...columns.map((c) => c.length));
   const widths = columns.map(columnWidth);
-  const width = widths.reduce((a, w) => a + w, 0) + (columns.length - 1) * GAP_X + PAD * 2;
+  // An edge label sits in the gap between two columns, so the gap is as wide as the longest
+  // label's plate and a little more. At the fixed GAP_X, "passes through" ran under the box it led
+  // to and read as "asses through".
+  const longest = edges.reduce((m, e) => Math.max(m, e && e.label ? String(e.label).length : 0), 0);
+  const gapX = Math.max(GAP_X, grid4(longest * 6.3 + 10) + 16);
+  const width = widths.reduce((a, w) => a + w, 0) + (columns.length - 1) * gapX + PAD * 2;
   const height = tallest * BOX_H + (tallest - 1) * GAP_Y + PAD * 2;
 
   const svg = svgEl("svg", {
     viewBox: `0 0 ${width} ${height}`, class: "vis-svg", role: "img",
-    "aria-label": spec.title || "Diagram",
+    "aria-label": spec.title || t("picture"),
   });
 
+  const markerId = `vis-arrow-${++instances}`;
   const defs = svgEl("defs");
   const marker = svgEl("marker", {
-    id: "vis-arrow", viewBox: "0 0 8 8", refX: 7, refY: 4,
+    id: markerId, viewBox: "0 0 8 8", refX: 7, refY: 4,
     markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
   });
   marker.appendChild(svgEl("path", { d: "M0 0 L8 4 L0 8 z", class: "vis-arrowhead" }));
@@ -215,7 +802,7 @@ export function mountFlow(host, spec) {
       const y = PAD + (height - PAD * 2 - colH) / 2 + ri * (BOX_H + GAP_Y);
       at.set(node.id, { x: cx, y, w: widths[ci] });
     });
-    cx += widths[ci] + GAP_X;
+    cx += widths[ci] + gapX;
   });
 
   /* Edges first so a box always sits on top of its own arrows.
@@ -234,7 +821,7 @@ export function mountFlow(host, spec) {
     const mid = (x1 + x2) / 2;
     svg.appendChild(svgEl("path", {
       d: `M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`,
-      class: "vis-edge", "marker-end": "url(#vis-arrow)",
+      class: "vis-edge", "marker-end": `url(#${markerId})`,
     }));
     if (!edge.label) continue;
     let ly = (y1 + y2) / 2 - 7;
@@ -274,19 +861,43 @@ export function mountFlow(host, spec) {
     });
   }
 
+  // The picture scales to its box, but never below 85% of the size it was drawn at, where a 10.5px
+  // edge label is still readable: past that it scrolls sideways inside its own box. Set through
+  // the style object, which no content policy blocks, because the floor depends on the drawing.
+  if (svg.style) svg.style.minWidth = `${Math.max(280, Math.round(width * 0.85))}px`;
   const scroll = el("div", "vis-scroll");
   scroll.appendChild(svg);
   box.appendChild(scroll);
+  keyboardScroll(scroll, spec.title || t("picture"));
+}
+
+/* A box that scrolls sideways is a stop on the Tab key while it scrolls, so a keyboard can reach
+   what is past its edge, and it gives the stop back when the picture fits. Browsers differ on
+   whether a scroller can take focus by itself, so this sets it rather than assuming it. */
+function keyboardScroll(scroll, label) {
+  if (typeof ResizeObserver !== "function") return;
+  const fit = () => {
+    if (scroll.scrollWidth > scroll.clientWidth + 1) {
+      scroll.tabIndex = 0;
+      scroll.setAttribute("role", "group");
+      scroll.setAttribute("aria-label", label);
+    } else {
+      scroll.removeAttribute("tabindex");
+      scroll.removeAttribute("role");
+      scroll.removeAttribute("aria-label");
+    }
+  };
+  new ResizeObserver(fit).observe(scroll);
 }
 
 // --- compare: before and after ------------------------------------------------------------------
 
 const STATUS_MARK = { same: "", changed: "~", added: "+", removed: "−" };
 
-export function mountCompare(host, spec) {
+export function mountCompare(host, spec, opts) {
   const rows = spec && spec.rows;
   if (!Array.isArray(rows) || !rows.length) return;
-  const box = shell(host, spec, "compare");
+  const { box } = shell(host, spec, "compare", opts, askPicture);
 
   const table = el("div", "vis-cmp");
   if (spec.left_label || spec.right_label) {
@@ -313,11 +924,11 @@ export function mountCompare(host, spec) {
 
 // --- table: a small reference grid ---------------------------------------------------------------
 
-export function mountTable(host, spec) {
+export function mountTable(host, spec, opts) {
   const headers = spec && spec.headers;
   const rows = spec && spec.rows;
   if (!Array.isArray(headers) || !headers.length || !Array.isArray(rows) || !rows.length) return;
-  const box = shell(host, spec, "table");
+  const { box } = shell(host, spec, "table", opts, askPicture);
 
   // A real <table>, because this IS tabular data: it gets row/column semantics for a screen
   // reader for free, which a grid of divs would have to reconstruct with ARIA and usually does
@@ -352,4 +963,4 @@ export function mountTable(host, spec) {
 /* Keyed exactly as `widget` arrives from the server, so study.js can spread this straight into
    DEMOS and a spec names its own renderer. Adding a widget is a deliberate act in two files:
    here and services/visuals.py's WIDGETS. */
-export const VISUALS = { trace: mountTrace, flow: mountFlow, compare: mountCompare, table: mountTable };
+export const VISUALS = { trace: mountTrace, state: mountState, array: mountArray, flow: mountFlow, compare: mountCompare, table: mountTable };

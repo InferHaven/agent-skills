@@ -211,21 +211,40 @@ one of these shapes, each with an optional `"title"`:
 ```jsonc
 {"widget": "flow", "nodes": [{"id": "a", "label": "…"}], "edges": [{"from": "a", "to": "b", "label": "<optional>"}]}
 {"widget": "table", "headers": ["…", "…"], "rows": [["…", "…"]]}
-{"widget": "trace", "frames": [{"caption": "<optional>", "line": 3, "values": {"name": "value"}}]}
+{"widget": "trace", "watch": ["<optional name>"], "frames": [{"caption": "<optional>", "line": 3, "values": {"name": "value"}}]}
+{"widget": "state", "frames": [{"caption": "<optional>", "line": 3,
+ "names": [{"name": "a", "scope": "<optional>", "ref": "o1"}, {"name": "n", "value": "3"}],
+ "objects": [{"id": "o1", "kind": "<optional>", "items": [{"key": "<optional>", "value": "…"}, {"ref": "o2"}]}]}]}
+{"widget": "array", "frames": [{"caption": "<optional>", "line": 3, "cells": ["…"],
+ "pointers": [{"name": "i", "index": 0}], "marks": [<optional cell index>]}]}
 {"widget": "compare", "left_label": "<optional>", "right_label": "<optional>",
  "rows": [{"left": "…", "right": "…", "status": "same|changed|added|removed"}]}
 ```
 
 A step may carry only `flow` (how the pieces relate: which file calls which, what happens in what
-order) or `table` (a handful of facts needed at once: operators, flags, cases); `trace` and
-`compare` are about the values the step asks for, so they belong only in a review. Reach for a
-review picture when a value changed step by step and the learner cannot see where it went wrong
-(`trace`), when their code went through parts they cannot see connected (`flow`), when what they
+order) or `table` (a handful of facts needed at once: operators, flags, cases); `trace`, `state`,
+`array` and `compare` are about the values the step asks for, so they belong only in a review.
+Reach for a review picture when a value changed step by step and the learner cannot see where it
+went wrong (`trace`), when two names share one object or a change made through one name shows up
+through another (`state`), when an index walks a list and the mistake is where it starts or stops
+(`array`), when their code went through parts they cannot see connected (`flow`), when what they
 wrote differs from what the step wanted in a way prose keeps restating (`compare`), or when they
-need several related facts side by side (`table`). Limits: 24 frames, 12 values a frame, 20
-nodes, 30 edges, 40 rows, 4 columns, 120 characters a string; every table row has as many cells as
-there are headers. A picture follows the hard rule like everything else: label boxes and cells
-with roles and names, never with the code the learner is about to write.
+need several related facts side by side (`table`).
+
+In a `state` frame each name and each item holds exactly one of `value` or `ref`, a `ref` names an
+object in the same frame, and object ids are unique; the page numbers the objects and draws an
+arrow from each reference to its object. In an `array` frame a pointer's `index` may be one past
+the last cell, where a loop that runs one step too far stands, and no further; `marks` are cell
+indices. A `trace` may name up to 12 variables in `watch`: on a Python lesson the page then runs
+the code the learner submitted, in their browser, records those names line by line and shows that
+run as theirs, and your frames stay as the illustration when it cannot. The page steps through the
+frames of all three, so write each frame as one moment.
+
+Limits: 24 frames, 12 values a frame, 12 names, 8 objects, 12 items an object, 16 cells of at most
+40 characters, 6 pointers, 20 nodes, 30 edges, 40 rows, 4 columns, 120 characters a string; every
+table row has as many cells as there are headers. A picture follows the hard rule like everything
+else: label boxes and cells with roles and names, never with the code the learner is about to
+write.
 
 **`reference`** (top level): `[{"snippet": "…", "note": "…"}]`, the lesson's own card behind the
 Ref button in place of the generic one for the language. Building blocks the learner combines,
