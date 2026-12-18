@@ -111,13 +111,14 @@ const STACK_X = 242, STACK_Y = 118, ENGINE_W = 300, ENGINE_H = 130;
 let current = null;
 
 // Plays the moment. With no host it crosses the bottom of the viewport (fixed); with a host it
-// crosses the host's foot, which must be a positioned element. Returns { stop }.
+// crosses the host's foot, which must be a positioned element. Returns { stop, done }: `done`
+// settles once the moment has left the page, played out or stopped, so what follows it can wait.
 export function playTrain({ host = null, message = null } = {}) {
-  if (typeof document === "undefined") return { stop() {} };
+  if (typeof document === "undefined") return { stop() {}, done: Promise.resolve() };
   current?.stop();
   const fixed = !host;
   const parent = host || document.body;
-  if (!parent || !parent.isConnected) return { stop() {} };
+  if (!parent || !parent.isConnected) return { stop() {}, done: Promise.resolve() };
   let text = message;
   if (!text) {
     let first = false, last = -1;
@@ -193,13 +194,15 @@ function mount(parent, fixed, text, reduced) {
   engine.style.transform = `translate(${-(ENGINE_W * SC + 20)}px,0) scale(${SC})`;   // off stage until it runs
   drive(0, 0);
 
-  let raf = 0, gone = false, timer = 0;
+  let raf = 0, gone = false, timer = 0, settle = null;
+  const done = new Promise((resolve) => { settle = resolve; });
   const remove = () => {
     if (gone) return;
     gone = true;
     cancelAnimationFrame(raf); clearTimeout(timer);
     layer.remove(); canvas?.remove(); veil.remove();
     if (current === handle) current = null;
+    settle();
   };
   const fadeOut = (els, ms) => {
     let left = els.length;
@@ -209,7 +212,7 @@ function mount(parent, fixed, text, reduced) {
       a.onfinish = () => { if (--left === 0) remove(); };
     });
   };
-  const handle = { stop: remove };
+  const handle = { stop: remove, done };
   let canvas = null;
 
   if (reduced) {
