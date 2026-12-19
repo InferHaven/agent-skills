@@ -1,4 +1,4 @@
-/* CodeTrain — lesson visuals: trace, state, array, flow, compare, table.
+/* CodeTrain — lesson visuals: trace, state, array, flow, compare, table, and the map.
 
    These are the data-driven half of the DEMOS registry in study.js. `tokenizer` and `attention`
    are bespoke widgets for one course; these take a spec and draw whatever it describes, so any
@@ -65,6 +65,66 @@ export const VIS_COPY = {
   pastEnd: "past the end of the list",
   emptyCell: "empty string",
   picture: "Picture",
+  mapOpen: "Code map",
+  mapFailed: "The map could not load; try again later.",
+  mapTitle: "Map of {name}",
+  mapNote: "Built from import lines in {read} of this repository's {files} files.",
+  mapHint: "Choose a folder to see what it imports and what imports it.",
+  mapFileOne: "1 file",
+  mapFiles: "{count} files",
+  mapFoldedOne: "includes 1 smaller folder",
+  mapFolded: "includes {count} smaller folders",
+  roleSource: "Source",
+  roleTests: "Tests",
+  roleDocs: "Docs",
+  roleExamples: "Examples",
+  roleScripts: "Scripts",
+  roleConfig: "Config",
+  roleMigrations: "Migrations",
+  rolePages: "Pages",
+  roleAssets: "Assets",
+  roleData: "Data",
+  roleOther: "Other",
+  kindDeclared: "named in manifest",
+  kindMain: "runs on its own",
+  kindName: "conventional start name",
+  importsFrom: "Imports from",
+  importedBy: "Imported by",
+  mapNone: "none in this map",
+  mapWeightOne: "1 import",
+  mapWeight: "{count} imports",
+  keyFiles: "Key files",
+  fileInOne: "1 file imports it",
+  fileIn: "{count} files import it",
+  fileImports: "imports",
+  mapStarts: "Entry points",
+  mapHot: "Most imported",
+  mapLoops: "Import loops",
+  relTo: "chosen folder imports from here",
+  relFrom: "this imports the chosen folder",
+  relBoth: "these two import each other",
+  askMap: "I have a question about {folder} in this repository's map:",
+  askMapNone: "I have a question about this repository's map:",
+  findNote: "Each folder shows its name. Open one to see its file count and key files.",
+  findHint: "Choose a folder to open it and see its key files.",
+  findChoose: "Choose this folder",
+  findSeen: "opened",
+  findMissed: "Not this one",
+  netOpen: "Network map",
+  netTitle: "Map of this network",
+  netNote: "Drawn from what CodeTrain read on your devices. Addresses and router IDs are remapped, not your real ones.",
+  netHint: "Choose a device to see its links and addresses",
+  netRead: "Read",
+  netUnreachable: "Not reachable",
+  netNotTried: "Not tried",
+  netSeen: "Seen as neighbour",
+  netRouterId: "router ID {id}",
+  netLinks: "Links",
+  netAddresses: "Addresses on map",
+  netLinked: "links to the chosen device",
+  netUnknown: "Not read",
+  askNet: "I have a question about {device} in this network map:",
+  askNetNone: "I have a question about this network map:",
 };
 
 function t(key, tokens) {
@@ -960,7 +1020,477 @@ export function mountTable(host, spec, opts) {
   box.appendChild(table);
 }
 
+// --- map: a repository's folders and the imports between them ----------------------------------
+
+/* THE PAGE DRAWS A MAP THE SERVER BUILT, AND NO MODEL EVER WRITES ONE. `codemap.build` reads the
+   repository's own import lines (agent/codemap.py, byte-identical in control-plane/app/services/),
+   so `map` is in services/visuals.py::PAGE_WIDGETS and never in WIDGETS, and no prompt names it: a
+   spec a model writes with this widget is refused as unknown. It is still drawn with textContent
+   only and capped here, the second lock, because a renderer cannot tell where a spec came from.
+
+   Folders are boxes, grouped under the top folder they sit in. Choosing one (a click, Enter or
+   Space) marks the folders it imports from (a heavier line) and the folders that import it (a
+   dashed line), draws those arrows and opens what it holds: the files other files import most,
+   and where each one's imports go. The pressed box takes a heavier frame, never the checked ink,
+   which is for checked work (DESIGN.md). The whole map is one Tab stop: the arrow keys move the
+   choice from box to box as they move the stepper from frame to frame (left and right in reading
+   order, up and down to the box drawn above or below), Home and End go to the first and the last,
+   and Escape lets go, so a second Escape reaches whatever holds the map, such as an overlay.
+
+   A MAP STEP DRAWS THE SAME MAP IN FIND MODE (`opts.find`, services/map_step.py). The learner is
+   looking for the folder that holds something, so the map starts as folder names only: no counts,
+   no arrows and none of the lists below it, which name the busiest files. A folder shows what it
+   holds once it is opened, opened folders stay open (`find.visited`, kept by the page), and the
+   opened folder carries the one control that answers, `find.onPick`. A folder already chosen and
+   ruled out (`find.missed`) is struck through and says so where that control was. The answer
+   never reaches the page: the server grades the pick. */
+const MAP_CAPS = { nodes: 24, edges: 40, files: 8, imports: 6, entries: 8, hot: 8, loops: 5, loopLen: 6 };
+const MAP_ROLES = {
+  source: "roleSource", tests: "roleTests", docs: "roleDocs", examples: "roleExamples",
+  scripts: "roleScripts", config: "roleConfig", migrations: "roleMigrations", pages: "rolePages",
+  assets: "roleAssets", data: "roleData", other: "roleOther",
+};
+const MAP_KINDS = { declared: "kindDeclared", main: "kindMain", name: "kindName" };
+const NET_STATES = { reached: "netRead", unreachable: "netUnreachable", not_attempted: "netNotTried",
+  "seen-only": "netSeen" };
+const NET_ORDER = ["reached", "unreachable", "not_attempted", "seen-only"];
+
+const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const count = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+};
+const plural = (n, one, many) => (n === 1 ? t(one) : t(many, { count: n }));
+const roleOf = (node) => (own(MAP_ROLES, node.role) ? node.role : "other");
+const stateOf = (node) => (own(NET_STATES, node.state) ? node.state : "not_attempted");
+const strings = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === "string" && x) : []);
+
+/* A NETWORK LESSON'S TOPOLOGY AS A MAP (agent/tutor.py `topology_from_evidence`): a box for each
+   device and each neighbour a device reported, a line for each link a reading showed. The graph
+   arrives ALREADY REMAPPED, documentation ranges and private AS numbers, and the remap table is
+   never part of it; this reads only the nodes, the links and the list of what no reading showed,
+   so nothing else the session holds can reach the picture. The devices that were read come first,
+   so a network past the map's box limit loses neighbours, never a device. */
+export function topologyMap(topology) {
+  const src = topology && typeof topology === "object" ? topology : {};
+  const text = (v) => (typeof v === "string" ? v : "");
+  const nodes = (Array.isArray(src.nodes) ? src.nodes : [])
+    .filter((n) => n && typeof n.id === "string" && n.id)
+    .map((n) => ({ id: n.id, label: text(n.label) || n.id, platform: text(n.platform),
+      state: text(n.state), router_id: text(n.router_id), addresses: strings(n.addresses) }))
+    .sort((a, b) => NET_ORDER.indexOf(stateOf(a)) - NET_ORDER.indexOf(stateOf(b)));
+  const edges = (Array.isArray(src.links) ? src.links : [])
+    .filter((l) => l && typeof l.a === "string" && typeof l.b === "string")
+    .map((l) => ({ from: l.a, to: l.b, protocol: text(l.protocol), state: text(l.state) }));
+  return { kind: "network", nodes, edges, unknown: strings(src.unknown) };
+}
+const hasClass = (node, cls) => String((node && node.className) || "").split(/\s+/).includes(cls);
+
+export function mountMap(host, spec, opts) {
+  const options = opts || {};
+  const nodes = (spec && Array.isArray(spec.nodes) ? spec.nodes : [])
+    .filter((n) => n && typeof n.id === "string" && n.id).slice(0, MAP_CAPS.nodes);
+  if (!nodes.length) return undefined;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const edges = (Array.isArray(spec.edges) ? spec.edges : [])
+    .filter((e) => e && byId.has(e.from) && byId.has(e.to) && e.from !== e.to)
+    .slice(0, MAP_CAPS.edges);
+  const name = spec.name ? String(spec.name) : "";
+  // A network map (`topologyMap`) names devices, not folders: no slash, and the box's own label.
+  const net = spec.kind === "network";
+  const folder = (id) => (net ? String((byId.get(id) || {}).label || id)
+    : id === "." ? (name || ".") : `${id}/`);
+  let chosen = null;
+  const find = options.find && typeof options.find === "object" ? options.find : null;
+  const known = (list) => (Array.isArray(list) ? list.filter((id) => byId.has(id)) : []);
+  const seen = new Set(find ? known(find.visited) : []);
+  const missed = new Set(find ? known(find.missed) : []);
+  missed.forEach((id) => seen.add(id));
+
+  // A page that puts the map in an overlay gives the overlay its title and passes `title: false`.
+  const title = options.title === false ? "" : net ? t("netTitle") : t("mapTitle", { name: name || "." });
+  const { box } = shell(host, { title }, "map", options, () => (net
+    ? (chosen ? t("askNet", { device: folder(chosen) }) : t("askNetNone"))
+    : (chosen ? t("askMap", { folder: folder(chosen) }) : t("askMapNone"))));
+  box.appendChild(el("p", "vis-note vis-map-note", find ? t("findNote") : net ? t("netNote")
+    : t("mapNote", { read: count(spec.read), files: count(spec.files) })));
+
+  // The boxes, one group per top folder; a group keeps the place of its biggest box, which is the
+  // server's order. The arrow keys follow the boxes as they are drawn, so the order is the DOM's.
+  const body = el("div", "vis-map-body");
+  const grid = el("div", "vis-map-grid");
+  const groups = new Map();
+  for (const node of nodes) {
+    const g = !net && typeof node.group === "string" && node.group ? node.group : node.id;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(node);
+  }
+  const buttons = new Map();
+  const cues = new Map();
+  const metas = new Map();
+  const order = [];
+  // A box's count and kind; in find mode only once the folder has been opened.
+  const fillMeta = (node) => {
+    const meta = metas.get(node.id);
+    meta.textContent = "";
+    if (find && !seen.has(node.id)) return;
+    if (net) {
+      if (node.platform) meta.append(el("span", "mono", node.platform));
+      meta.append(el("span", "vis-map-role", t(NET_STATES[stateOf(node)])));
+      return;
+    }
+    meta.append(el("span", "", plural(count(node.files), "mapFileOne", "mapFiles")),
+      el("span", "vis-map-role", t(MAP_ROLES[roleOf(node)])));
+  };
+  for (const [g, members] of groups) {
+    const section = el("div", "vis-map-group");
+    section.setAttribute("role", "group");
+    section.setAttribute("aria-label", folder(g));
+    if (members.length > 1 || members[0].id !== g) {
+      section.appendChild(el("div", "vis-map-gh mono", folder(g)));
+    }
+    for (const node of members) {
+      const b = el("button", "vis-map-node");
+      b.type = "button";
+      b.tabIndex = -1;
+      b.setAttribute("data-node", node.id);
+      b.setAttribute("aria-pressed", "false");
+      b.appendChild(el("span", "vis-map-name mono",
+        net || node.id === "." ? folder(node.id) : `${String(node.label || node.id)}/`));
+      const meta = el("span", "vis-map-meta");
+      metas.set(node.id, meta);
+      fillMeta(node);
+      b.appendChild(meta);
+      const cue = el("span", "vh", "");
+      b.appendChild(cue);
+      cues.set(node.id, cue);
+      b.onclick = () => choose(chosen === node.id ? null : node.id);
+      buttons.set(node.id, b);
+      order.push(node.id);
+      section.appendChild(b);
+    }
+    grid.appendChild(section);
+  }
+  body.appendChild(grid);
+
+  const svg = svgEl("svg", { class: "vis-wires", "aria-hidden": "true", focusable: "false" });
+  const markerId = `vis-map-head-${++instances}`;
+  const defs = svgEl("defs");
+  const marker = svgEl("marker", {
+    id: markerId, viewBox: "0 0 8 8", refX: 7, refY: 4,
+    markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse",
+  });
+  marker.appendChild(svgEl("path", { d: "M0 0 L8 4 L0 8 z", class: "vis-arrowhead" }));
+  defs.appendChild(marker);
+  svg.appendChild(defs);
+  body.appendChild(svg);
+  box.appendChild(body);
+
+  const detail = el("div", "vis-map-detail");
+  box.appendChild(detail);
+
+  // A folder named in a list is a button that chooses it, so the drill-down and the facts below
+  // are a way around the map and not only a description of it.
+  const chip = (text, nodeId, extra) => {
+    const live = byId.has(nodeId);
+    const c = el(live ? "button" : "span", "vis-map-chip");
+    if (live) {
+      c.type = "button";
+      c.onclick = () => choose(nodeId, true);
+    }
+    c.appendChild(el("span", "mono", text));
+    if (extra) c.appendChild(el("span", "vis-map-w", extra));
+    return c;
+  };
+  // `[id, weight]` pairs: an import count, or on a network map the link's protocol and state.
+  const relRow = (label, pairs) => {
+    const row = el("div", "vis-map-rel");
+    row.appendChild(el("span", "vis-colh", label));
+    const list = el("div", "vis-map-chips");
+    if (!pairs.length) list.appendChild(el("span", "vis-map-none", t("mapNone")));
+    for (const [id, weight] of pairs) {
+      list.appendChild(chip(folder(id), id,
+        net ? weight : plural(count(weight), "mapWeightOne", "mapWeight")));
+    }
+    row.appendChild(list);
+    return row;
+  };
+
+  // In find mode an opened folder's facts and its answer button sit right under its box, where the
+  // eye already is, and not under a map that can run several screens long; Tab goes from the box
+  // straight to the answer button. With nothing open, the hint goes back under the map.
+  function placeDetail() {
+    if (!find) return;
+    const b = chosen ? buttons.get(chosen) : null;
+    if (b && typeof b.after === "function") b.after(detail);
+    else box.appendChild(detail);
+  }
+
+  function renderDetail() {
+    detail.textContent = "";
+    if (!chosen) {
+      detail.appendChild(el("p", "vis-map-hint", t(find ? "findHint" : net ? "netHint" : "mapHint")));
+      return;
+    }
+    const node = byId.get(chosen);
+    if (net) {
+      const head = el("div", "vis-map-dhead");
+      head.appendChild(el("span", "vis-map-dh mono", folder(chosen)));
+      if (node.platform) head.appendChild(el("span", "vis-map-dmeta mono", node.platform));
+      head.appendChild(el("span", "vis-map-dmeta", t(NET_STATES[stateOf(node)])));
+      if (node.router_id) head.appendChild(el("span", "vis-map-dmeta", t("netRouterId", { id: node.router_id })));
+      detail.appendChild(head);
+      detail.appendChild(relRow(t("netLinks"), edges
+        .filter((e) => e.from === chosen || e.to === chosen)
+        .map((e) => [e.from === chosen ? e.to : e.from, [e.protocol, e.state].filter(Boolean).join(" ")])));
+      const addresses = strings(node.addresses).slice(0, MAP_CAPS.files);
+      if (addresses.length) {
+        const row = el("div", "vis-map-rel");
+        row.appendChild(el("span", "vis-colh", t("netAddresses")));
+        const list = el("div", "vis-map-chips");
+        for (const a of addresses) list.appendChild(el("code", "vis-map-imp mono", a));
+        row.appendChild(list);
+        detail.appendChild(row);
+      }
+      return;
+    }
+    const head = el("div", "vis-map-dhead");
+    head.appendChild(el("span", "vis-map-dh mono", folder(chosen)));
+    const facts = [plural(count(node.files), "mapFileOne", "mapFiles"), t(MAP_ROLES[roleOf(node)])];
+    if (count(node.folded)) facts.push(plural(count(node.folded), "mapFoldedOne", "mapFolded"));
+    for (const fact of facts) head.appendChild(el("span", "vis-map-dmeta", fact));
+    for (const lang of (Array.isArray(node.langs) ? node.langs : []).slice(0, 2)) {
+      head.appendChild(el("span", "vis-map-dmeta mono", String(lang)));
+    }
+    detail.appendChild(head);
+    if (find && missed.has(chosen)) {
+      // Ruled out: a line that says so, not a control that does nothing.
+      detail.appendChild(el("p", "vis-map-missed", t("findMissed")));
+    } else if (find) {
+      const pick = el("button", "btn vis-map-pick", t("findChoose"));
+      pick.type = "button";
+      pick.setAttribute("data-busy", "");
+      const id = chosen;
+      if (typeof find.onPick !== "function") pick.disabled = true;
+      else pick.onclick = () => find.onPick(id);
+      detail.appendChild(pick);
+    } else {
+      detail.appendChild(relRow(t("importsFrom"),
+        edges.filter((e) => e.from === chosen).map((e) => [e.to, e.weight])));
+      detail.appendChild(relRow(t("importedBy"),
+        edges.filter((e) => e.to === chosen).map((e) => [e.from, e.weight])));
+    }
+    const files = (Array.isArray(node.top) ? node.top : [])
+      .filter((f) => f && typeof f.path === "string").slice(0, MAP_CAPS.files);
+    if (!files.length) return;
+    detail.appendChild(el("div", "vis-colh vis-map-fh", t("keyFiles")));
+    const list = el("ul", "vis-map-files");
+    for (const file of files) {
+      const item = el("li", "vis-map-file");
+      const line = el("div", "vis-map-fline");
+      line.appendChild(el("code", "vis-map-path mono", file.path));
+      if (count(file.in)) line.appendChild(el("span", "vis-map-w", plural(count(file.in), "fileInOne", "fileIn")));
+      item.appendChild(line);
+      const imports = find ? [] : (Array.isArray(file.imports) ? file.imports : [])
+        .filter((p) => typeof p === "string").slice(0, MAP_CAPS.imports);
+      if (imports.length) {
+        const row = el("div", "vis-map-imps");
+        row.appendChild(el("span", "vis-map-k", t("fileImports")));
+        for (const path of imports) row.appendChild(el("code", "vis-map-imp mono", path));
+        item.appendChild(row);
+      }
+      list.appendChild(item);
+    }
+    detail.appendChild(list);
+  }
+
+  // Where the code starts, what the rest leans on, and the loops: the facts a learner asks first.
+  const foot = el("div", "vis-map-foot");
+  const factRow = (label, items) => {
+    if (!items.length) return;
+    const row = el("div", "vis-map-fact");
+    row.appendChild(el("span", "vis-colh", label));
+    const list = el("div", "vis-map-chips");
+    items.forEach((item) => list.appendChild(item));
+    row.appendChild(list);
+    foot.appendChild(row);
+  };
+  if (net) {
+    factRow(t("netUnknown"), strings(spec.unknown).slice(0, MAP_CAPS.entries).map((u) => chip(u, null)));
+  }
+  factRow(t("mapStarts"), (Array.isArray(spec.entries) ? spec.entries : [])
+    .filter((e) => e && typeof e.path === "string").slice(0, MAP_CAPS.entries)
+    .map((e) => chip(e.path, e.node, own(MAP_KINDS, e.kind) ? t(MAP_KINDS[e.kind]) : "")));
+  factRow(t("mapHot"), (Array.isArray(spec.hotspots) ? spec.hotspots : [])
+    .filter((h) => h && typeof h.path === "string").slice(0, MAP_CAPS.hot)
+    .map((h) => chip(h.path, h.node, plural(count(h.fan_in), "fileInOne", "fileIn"))));
+  factRow(t("mapLoops"), (Array.isArray(spec.cycles) ? spec.cycles : [])
+    .filter((c) => Array.isArray(c) && c.length > 1 && c.length <= MAP_CAPS.loopLen
+      && c.every((p) => typeof p === "string"))
+    .slice(0, MAP_CAPS.loops)
+    .map((loop) => {
+      // a.py imports b.py imports a.py: the chevrons are for the eye, the word for a screen reader
+      const line = el("span", "vis-map-loop");
+      loop.concat([loop[0]]).forEach((path, i) => {
+        if (i) {
+          line.appendChild(icon("forward"));
+          line.appendChild(el("span", "vh", ` ${t("fileImports")} `));
+        }
+        line.appendChild(el("code", "mono", path));
+      });
+      return line;
+    }));
+  if (foot.children.length && !find) box.appendChild(foot);
+
+  const rectOf = (id, base) => {
+    const r = buttons.get(id).getBoundingClientRect();
+    return { l: r.left - base.left, r: r.right - base.left, t: r.top - base.top, b: r.bottom - base.top };
+  };
+
+  /* The arrows are measured, not computed, as in the state picture: the boxes wrap with the page,
+     so an overlay draws from the chosen box to each folder it imports from, and from each folder
+     that imports it. It lies under the boxes, and each arrow keeps to the gaps between them: two
+     boxes in different columns are joined side to side through the gap between those columns,
+     and two in one column by a loop out along their right edge, as the state picture loops on a
+     phone. Only the chosen box's arrows are drawn: all of them at once is a tangle. */
+  function drawWires() {
+    while (svg.lastChild && svg.lastChild !== defs) svg.removeChild(svg.lastChild);
+    if (!chosen || find || typeof body.getBoundingClientRect !== "function") return;
+    const base = body.getBoundingClientRect();
+    if (!base.width) return;
+    svg.setAttribute("width", base.width);
+    svg.setAttribute("height", base.height);
+    svg.setAttribute("viewBox", `0 0 ${base.width} ${base.height}`);
+    const wire = (from, to, cls, head = true) => {
+      const a = rectOf(from, base), b = rectOf(to, base);
+      const ay = (a.t + a.b) / 2, by = (b.t + b.b) / 2;
+      let d;
+      if (b.l > a.r || a.l > b.r) {
+        const right = b.l > a.r;
+        const x1 = right ? a.r : a.l, x2 = right ? b.l - 1 : b.r + 1;
+        const mid = (x1 + x2) / 2;
+        d = `M${x1} ${ay} C${mid} ${ay} ${mid} ${by} ${x2} ${by}`;
+      } else {
+        const x1 = a.r, x2 = b.r + 1;
+        const out = Math.max(x1, x2) + Math.min(20, 8 + Math.abs(by - ay) / 30);
+        d = `M${x1} ${ay} C${out} ${ay} ${out} ${by} ${x2} ${by}`;
+      }
+      svg.appendChild(svgEl("path", head ? { d, class: cls, "marker-end": `url(#${markerId})` }
+        : { d, class: cls }));
+    };
+    for (const e of edges) {
+      // A link has no direction: a line from the chosen device, with no head.
+      if (net) {
+        if (e.from === chosen || e.to === chosen) wire(chosen, e.from === chosen ? e.to : e.from, "vis-wire", false);
+        continue;
+      }
+      if (e.from === chosen) wire(chosen, e.to, "vis-wire");
+      else if (e.to === chosen) wire(e.from, chosen, "vis-wire in");
+    }
+  }
+
+  function choose(id, focus) {
+    chosen = id && byId.has(id) ? id : null;
+    if (find && chosen && !seen.has(chosen)) {
+      seen.add(chosen);
+      fillMeta(byId.get(chosen));
+      if (typeof find.onVisit === "function") find.onVisit([...seen]);
+    }
+    for (const [nid, b] of buttons) {
+      const on = nid === chosen;
+      const linked = net && Boolean(chosen)
+        && edges.some((e) => (e.from === chosen && e.to === nid) || (e.to === chosen && e.from === nid));
+      const to = !find && (net ? linked
+        : Boolean(chosen) && edges.some((e) => e.from === chosen && e.to === nid));
+      const from = !find && !net && Boolean(chosen) && edges.some((e) => e.to === chosen && e.from === nid);
+      setClass(b, "on", on);
+      setClass(b, "to", to);
+      setClass(b, "from", from);
+      setClass(b, "missed", missed.has(nid));
+      b.setAttribute("aria-pressed", String(on));
+      b.tabIndex = nid === (chosen || order[0]) ? 0 : -1;
+      cues.get(nid).textContent = find
+        ? (missed.has(nid) ? t("findMissed") : seen.has(nid) ? t("findSeen") : "")
+        : net ? (linked ? t("netLinked") : "")
+        : to && from ? t("relBoth") : to ? t("relTo") : from ? t("relFrom") : "";
+    }
+    if (focus && chosen && typeof buttons.get(chosen).focus === "function") buttons.get(chosen).focus();
+    renderDetail();
+    placeDetail();
+    drawWires();
+    if (typeof options.onChoose === "function") options.onChoose(chosen);
+  }
+
+  // Up and down go to the nearest box drawn above or below, by the boxes as they are laid out;
+  // with nothing measured (no layout yet) they move through the order as left and right do.
+  function vertical(from, dir) {
+    if (typeof body.getBoundingClientRect !== "function") return null;
+    const base = body.getBoundingClientRect();
+    const a = rectOf(from, base);
+    const ax = (a.l + a.r) / 2;
+    let best = null, bestScore = Infinity;
+    for (const id of order) {
+      if (id === from) continue;
+      const b = rectOf(id, base);
+      const gap = dir > 0 ? b.t - a.b : a.t - b.b;
+      if (gap < -1) continue;
+      const score = Math.max(0, gap) * 4 + Math.abs((b.l + b.r) / 2 - ax);
+      if (score < bestScore) { best = id; bestScore = score; }
+    }
+    return best;
+  }
+
+  box.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      if (!chosen) return;
+      choose(null);
+      const first = buttons.get(order[0]);
+      if (hasClass(e.target, "vis-map-node") && typeof first.focus === "function") first.focus();
+      if (e.stopPropagation) e.stopPropagation();
+      if (e.preventDefault) e.preventDefault();
+      return;
+    }
+    if (!hasClass(e.target, "vis-map-node")) return;
+    const at = order.indexOf(e.target.getAttribute("data-node"));
+    if (at < 0) return;
+    let next = null;
+    if (e.key === "ArrowRight") next = order[Math.min(order.length - 1, at + 1)];
+    else if (e.key === "ArrowLeft") next = order[Math.max(0, at - 1)];
+    else if (e.key === "ArrowDown") next = vertical(order[at], 1) || order[Math.min(order.length - 1, at + 1)];
+    else if (e.key === "ArrowUp") next = vertical(order[at], -1) || order[Math.max(0, at - 1)];
+    else if (e.key === "Home") next = order[0];
+    else if (e.key === "End") next = order[order.length - 1];
+    else return;
+    choose(next, true);
+    if (e.preventDefault) e.preventDefault();
+  };
+
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => {
+      if (box.isConnected === false) { ro.disconnect(); return; }
+      drawWires();
+    });
+    ro.observe(body);
+  }
+  if (typeof document !== "undefined" && document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(drawWires, () => {});
+  }
+
+  choose(options.choose || null);
+  return {
+    choose: (id) => choose(id),
+    // A pick the server ruled out: struck through, and its control says so.
+    miss: (id) => {
+      if (!byId.has(id)) return;
+      missed.add(id);
+      seen.add(id);
+      choose(chosen);
+    },
+  };
+}
+
 /* Keyed exactly as `widget` arrives from the server, so study.js can spread this straight into
    DEMOS and a spec names its own renderer. Adding a widget is a deliberate act in two files:
-   here and services/visuals.py's WIDGETS. */
-export const VISUALS = { trace: mountTrace, state: mountState, array: mountArray, flow: mountFlow, compare: mountCompare, table: mountTable };
+   here and services/visuals.py, in WIDGETS when a model may write it, in PAGE_WIDGETS when only
+   the server builds it (the map). */
+export const VISUALS = { trace: mountTrace, state: mountState, array: mountArray, flow: mountFlow, compare: mountCompare, table: mountTable, map: mountMap };

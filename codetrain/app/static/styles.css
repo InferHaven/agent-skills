@@ -875,6 +875,54 @@ body.ed-zoom { overflow: hidden; }   /* freeze the page behind the overlay */
 .vis-cmp-mark { color: var(--ink-soft); }
 .vis-cmp-cell { word-break: break-all; }
 
+/* map: a repository's folders, grouped under their top folder, and the imports between them.
+   The chosen box takes a doubled line in the ink, never the checked ink (a pressed control); the
+   folders it imports from take the ink line and the folders importing it a dashed one, and the
+   arrows say the same. One column on a phone. */
+.vis-map-note { margin: 0 0 10px; }
+.vis-map-node.missed .vis-map-name { text-decoration: line-through; }
+.vis-map-meta:empty { display: none; }
+.vis-map-pick { margin: 10px 0 4px; }
+.vis-map-missed { margin: 10px 0 4px; font-size: 12.5px; color: var(--ink-soft); }
+.vis-map-group > .vis-map-detail { margin: -6px 0 0; padding: 10px; border: 1px solid var(--line); border-top: 0; }
+.vis-map-body { position: relative; padding-right: 22px; }
+.vis-map-body > .vis-wires { z-index: 0; }
+.vis-map-grid { position: relative; z-index: 1; }
+.overlay-body > .vis[data-widget="map"] { margin: 0; padding: 0; border: 0; background: transparent; }
+.vis-map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px 26px; align-items: start; }
+.vis-map-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.vis-map-gh { font-size: 11.5px; color: var(--ink-soft); padding: 0 2px; overflow-wrap: anywhere; }
+.vis-map-node { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 44px; padding: 6px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.vis-map-node:hover { border-color: var(--ln); }
+.vis-map-name { font-size: 12.5px; overflow-wrap: anywhere; }
+.vis-map-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 11.5px; color: var(--ink-soft); }
+.vis-map-role { font-family: var(--display); font-stretch: 80%; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; }
+.vis-map-node.to, .vis-map-node.from { border-color: var(--ink); }
+.vis-map-node.from:not(.to) { border-style: dashed; }
+.vis-map-node.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.vis-wire.in { stroke-dasharray: 4 3; }
+.vis-map-detail, .vis-map-foot { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+.vis-map-hint { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+.vis-map-dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.vis-map-dh { font-size: 13.5px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.vis-map-dmeta { font-size: 12px; color: var(--ink-soft); }
+.vis-map-rel, .vis-map-fact { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.vis-map-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.vis-map-chip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; max-width: 100%; min-height: 32px; padding: 5px 8px; background: transparent; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); font: inherit; font-size: 12.5px; text-align: left; overflow-wrap: anywhere; }
+button.vis-map-chip { cursor: pointer; }
+button.vis-map-chip:hover { border-color: var(--ln); }
+.vis-map-w, .vis-map-none { font-size: 11.5px; color: var(--ink-soft); }
+.vis-map-none { font-size: 12.5px; padding: 5px 0; }
+.vis-map-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.vis-map-file { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 5px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.vis-map-fline, .vis-map-imps { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
+.vis-map-path { font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
+.vis-map-imps { gap: 3px 8px; font-size: 12px; color: var(--ink-soft); }
+.vis-map-k { font-size: 11.5px; }
+.vis-map-imp { font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.vis-map-loop { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.vis-map-loop .vis-ico { width: 12px; height: 12px; color: var(--ink-soft); }
+
 /* --- in-lesson glossary -------------------------------------------------------------------
    A term the tutor used, turned into a button by glossary.js. The renderer is byte-identical to
    the hosted one; the CSS deliberately is NOT shared, because the two apps name their tokens

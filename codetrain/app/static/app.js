@@ -4,7 +4,7 @@
 
 import { createEditor } from "./editor.js";
 import { runCode, runtimeAvailable, runtimeLang, probeBash, traceRun } from "./runner.js";
-import { VISUALS } from "./visuals.js";
+import { VISUALS, VIS_COPY, topologyMap } from "./visuals.js";
 import { createLiveness, endingFor, isFinished } from "./liveness.js";
 import { playTrain } from "./train.js";
 
@@ -541,6 +541,69 @@ function renderProgress(data) {
   $("progress-body").innerHTML = html;
 }
 $("progress-btn").addEventListener("click", openProgress);
+
+/* THE REPOSITORY'S CODE MAP, for a lesson built from the learner's own repository. The CLI builds
+   it from its repo reader (the same secret, gitignore and binary rules as every read) and keeps it
+   beside the session, and this server serves it on request (`/api/repo-map`), because the state
+   this page polls every second would otherwise carry tens of kilobytes it rarely needs.
+   `repo_map_nodes` in the session says there is one. CodeTrain Open Skill writes none, so its
+   page never shows the button.
+
+   A NETWORK LESSON GETS THE SAME BUTTON FOR ITS TOPOLOGY, which rides the state already: it is
+   small, and the CLI wrote it there remapped, with the remap table left out (`topology` in
+   agent/tutor.py). `topologyMap` reads only its nodes, links and gaps. */
+let mapGraph = null;
+const topologyOf = (s) => {
+  const t = s && s.topology;
+  return t && Array.isArray(t.nodes) && t.nodes.length ? t : null;
+};
+function updateMapButton(s) {
+  const b = $("map-btn");
+  if (!b) return;
+  const net = Boolean(topologyOf(s));
+  const on = net || Number(s.repo_map_nodes) > 0;
+  const label = net ? VIS_COPY.netOpen : VIS_COPY.mapOpen;
+  if (on && b.textContent !== label) b.textContent = label;
+  if (b.hidden === on) b.hidden = !on;
+  if (!on) mapGraph = null;
+}
+async function openMap() {
+  const topology = topologyOf(currentState);
+  if (topology) {
+    openOverlay(VIS_COPY.netTitle, "");
+    const body = document.querySelector("#overlay .overlay-body");
+    if (!body) return;
+    const opts = { title: false };
+    if ($("note")) opts.onAsk = (text) => { closeOverlay(); fillAsk(text); };
+    try { VISUALS.map(body, topologyMap(topology), opts); } catch (e) { body.textContent = ""; return; }
+    const stop = body.querySelector('.vis-map-node[tabindex="0"]');
+    if (stop) stop.focus();
+    return;
+  }
+  const root = String((currentState && currentState.repo_root) || "").replace(/[\\/]+$/, "");
+  const title = VIS_COPY.mapTitle.replace("{name}", () => root.split(/[\\/]/).pop() || "");
+  if (!mapGraph) {
+    try {
+      const r = await fetch("/api/repo-map", { cache: "no-store" });
+      const d = await r.json();
+      if (!r.ok || !d || !d.map) throw new Error("no map");
+      mapGraph = d.map;
+    } catch (e) {
+      openOverlay(title, `<p class="muted">${esc(VIS_COPY.mapFailed)}</p>`);
+      return;
+    }
+  }
+  openOverlay(title, "");
+  const body = document.querySelector("#overlay .overlay-body");
+  if (!body) return;
+  // "Ask about this" fills the question box, which sits under the overlay, so it closes it first.
+  const opts = { title: false };
+  if ($("note")) opts.onAsk = (text) => { closeOverlay(); fillAsk(text); };
+  try { VISUALS.map(body, mapGraph, opts); } catch (e) { body.textContent = ""; return; }
+  const stop = body.querySelector('.vis-map-node[tabindex="0"]');
+  if (stop) stop.focus();
+}
+$("map-btn").addEventListener("click", openMap);
 $("progress-close").addEventListener("click", closeProgress);
 $("progress-backdrop").addEventListener("click", closeProgress);
 
@@ -1056,6 +1119,7 @@ function render(s) {
   currentState = s;
   if (Array.isArray(s.mention_files)) mentionFiles = s.mention_files;
   updateHeader(s); updateRail(s); updateLearned(s.learned || []); updateProfile(s.profile); updateUsage(s.usage); updatePatch(s.patch);
+  updateMapButton(s);
 
   let view;
   if (s.phase === "intake" && (!s.level || !s.goal)) view = "intake";

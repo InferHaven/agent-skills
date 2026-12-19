@@ -376,9 +376,34 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(read_profile()))
         if p == "/api/repo-file":
             return self._handle_repo_file()
+        if p == "/api/repo-map":
+            return self._handle_repo_map()
         if p.startswith("/") and "/" not in p[1:]:  # flat static files only
             return self._serve_static(p[1:])
         self._send(404, "not found", "text/plain")
+
+    def _handle_repo_map(self):
+        """The code map of the learner's repository, for the lesson page's Map panel.
+
+        The CodeTrain CLI builds it with its repo reader (which refuses secrets, gitignored files
+        and binaries) and writes it beside session.json as `repo_map.json`, with `repo_map_nodes`
+        in the session; it stays out of /api/state, which the page polls every second. The file
+        is served only while the session says it has a map, so a map left by an earlier lesson in
+        this workspace is never shown beside another. CodeTrain Open Skill writes no map.
+        """
+        with LOCK:
+            data = load_session(self.session_path)
+        if not data.get("repo_map_nodes"):
+            return self._send(404, json.dumps({"error": "this lesson has no map"}))
+        path = os.path.join(os.path.dirname(self.session_path), "repo_map.json")
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                graph = json.load(f)
+        except (OSError, ValueError):
+            return self._send(404, json.dumps({"error": "this lesson has no map"}))
+        if not isinstance(graph, dict) or not graph.get("nodes"):
+            return self._send(404, json.dumps({"error": "this lesson has no map"}))
+        return self._send(200, json.dumps({"map": graph}))
 
     def _handle_repo_file(self):
         """One file from the learner's own checkout, for reading beside the lesson that cites it.
