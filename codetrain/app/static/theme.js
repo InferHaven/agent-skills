@@ -283,6 +283,14 @@
   apply();
   stampVisitor();
   stampPaper();
+  // PRINT WEARS THE DAY (2026-12-24): a browser drops every background when it prints, so a night
+  // page is pale words on white paper. The reader's own choice comes back as the dialog closes.
+  if (window.addEventListener) {
+    window.addEventListener("beforeprint", function () {
+      try { document.documentElement.setAttribute("data-theme", "light"); } catch (e) {}
+    });
+    window.addEventListener("afterprint", function () { apply(); });
+  }
   // Follow the OS while in "system".
   if (mql && mql.addEventListener) mql.addEventListener("change", function () { if (mode() === "system") apply(); });
   window.ctTheme = {

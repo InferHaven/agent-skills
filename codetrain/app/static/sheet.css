@@ -216,6 +216,12 @@
 :focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:2px}
 html{scrollbar-color:var(--line) var(--bg)}
 a{text-underline-offset:.18em;text-decoration-thickness:1px}
+/* A PRESS (2026-12-24). What is pressed gives 1px, at once, and comes back on its own ease; a pressed
+   link's line doubles. :where() keeps it at zero weight, so a page's own rule wins. The grey flash a
+   phone paints over a tap is off, because the press is the answer. */
+html{-webkit-tap-highlight-color:transparent}
+:where(button:not(.btn),summary,[role="button"]:not(.btn)):where(:not(:disabled,[aria-disabled="true"])):active{translate:0 1px}
+a:active{text-decoration-thickness:2px}
 input,textarea{caret-color:var(--mint)}
 /* Code reads as typed. JetBrains Mono joins != into one symbol and => or -> into arrows through
    contextual alternates, and a learner who copies code by eye cannot type those. Universal and
@@ -673,11 +679,16 @@ nav.track.track-app{position:relative;background:var(--bg)}
 .btn-ghost{background:transparent;border-color:var(--ln);color:var(--ink)}
 .btn-ghost:hover{border-color:var(--mint);color:var(--mint);transform:translateY(-1px)}
 /* A bare .btn, with no kind named, is the quiet one: drawn in the line colour. :where() keeps it at
-   the specificity of .btn alone, so any page's own button rule still wins over it. */
-.btn:where(:not(.btn-primary):not(.btn-ghost)){background:transparent;border-color:var(--ln);color:var(--ink)}
-.btn:where(:not(.btn-primary):not(.btn-ghost)):hover{border-color:var(--mint);color:var(--mint)}
+   the specificity of .btn alone, so any page's own button rule still wins over it, but a page's own
+   kind has to be named here: the hover outweighs a plain class, and it coloured the words of the
+   app's main button (.btn-p) with the colour of its fill. (.btn-d is the console's red one.) */
+.btn:where(:not(.btn-primary,.btn-ghost,.btn-p,.btn-d)){background:transparent;border-color:var(--ln);color:var(--ink)}
+.btn:where(:not(.btn-primary,.btn-ghost,.btn-p,.btn-d)):hover{border-color:var(--mint);color:var(--mint)}
 .btn[aria-disabled="true"]{pointer-events:none;opacity:.6;cursor:not-allowed}
-@media (prefers-reduced-motion:reduce){.btn:hover{transform:none}}
+.btn:active{transform:translateY(1px);transition-duration:.05s}
+.btn-primary:active,.btn-p:active{filter:brightness(.93)}
+.btn-ghost:active,.btn:where(:not(.btn-primary,.btn-ghost,.btn-p,.btn-d)):active{background-color:color-mix(in srgb,var(--mint) 14%,transparent)}
+@media (prefers-reduced-motion:reduce){.btn:hover,.btn:active{transform:none}}
 
 /* ---- the paper and light control (web/theme-toggle.js) ----
    One popover from the theme button on every page: the paper, then the light. It sits in the top
@@ -704,3 +715,22 @@ nav.track.track-app{position:relative;background:var(--bg)}
 .mode-opt:hover .mode-face{color:var(--ink)}
 .mode-opt input:checked+.mode-face{background:var(--mint-fill);color:var(--on-mint)}
 .mode-opt input:focus-visible+.mode-face{outline:2px solid var(--mint);outline-offset:2px}
+
+/* ---- on real paper (2026-12-24) ----
+   A lead forwards Security, Teams or the plans as a PDF. A browser drops every background when it
+   prints, so a night page came out as pale words on white under a row of menus. app/theme.js prints
+   the day inks (beforeprint); here the page loses what only a screen can use (the rail, the weather,
+   the frame, which no browser rules across its own page breaks) and keeps its title block at the end. */
+@media print{
+  @page{margin:16mm 15mm}
+  nav.track,.skip,.zones,.rain,.rain-edge,.vt-flap,.paper-menu{display:none!important}
+  html,body{background:none}
+  .page-sheet,.sheet{max-width:none;margin:0;padding:0;border:0;background:none;box-shadow:none}
+  .page-sheet::before,.page-sheet::after{display:none}
+  h1,h2,h3,h4{break-after:avoid}
+  p,li,dd{orphans:3;widows:3}
+  tr,pre,figure,blockquote,.tblock{break-inside:avoid}
+  .btn-primary{background:none;color:var(--ink);border-color:var(--ln)}
+  /* a mark that says something keeps its fill */
+  .mk{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
