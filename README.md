@@ -10,9 +10,12 @@ You write every line. Your agent sets small steps, gives hints, and reviews what
 
 A lesson happens on a small local web page with an editor, a Run button that checks Python and JavaScript against test cases in your browser, and a Send button that hands your code to your agent for review. The tutor can also turn a diff, a commit, a branch or a GitHub pull request into a lesson where you rewrite each change.
 
-![Step 1 of 4, "Your first comprehension", on the lesson page: the editor with the starter code, the three checks, the tutor's "not yet" review, and the progress panel.](./docs/lesson-page.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/lesson-page-dark.png">
+  <img src="./docs/lesson-page-light.png" alt="The lesson page. On the left, the question: Why does the second call already have a tag in it? In the middle, the editor with add_tag and the Run button. Below, three checks: the second call expected [&quot;later&quot;] and got [&quot;urgent&quot;,&quot;later&quot;].">
+</picture>
 
-*A real lesson page from the OpenCode test run; the lesson text was written by the model that test used.*
+*A sample lesson after a real run. One check fails, and finding out why is your job.*
 
 Install with the skills CLI:
 

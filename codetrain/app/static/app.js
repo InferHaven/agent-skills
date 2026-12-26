@@ -125,6 +125,7 @@ function esc(s) { return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<"
 /* The renderer is shared with the hosted study screen in prose.js (tables, lists, headings), so
    both show a reply the same way. The body below is the old one, kept for a prose.js that failed
    to load. */
+const headText = (s) => { const P = window.CTProse; return P && P.dashes ? P.dashes(s) : s || ""; };   // a heading's long dashes, drawn short
 function md(src) {
   if (!src) return "";
   const P = window.CTProse;
@@ -232,7 +233,7 @@ function openOverlay(title, html) {
   document.addEventListener("keydown", _escClose);
 }
 const REFERENCE = {
-  python: [["print(x)", "write a line to output"], ["len(x)", "length of a string/list"], ["range(a, b)", "numbers a … b-1"], ["[f(x) for x in xs]", "list comprehension"], ["s.split(sep)", "split a string into a list"], ["if / elif / else", "branch on conditions"], ["for x in xs:", "loop over items"], ["def name(args):", "define a function; return hands a value back"], ["d[k] / d.get(k)", "dict lookup (get is safe)"], ["x % y", "remainder — even when x % 2 == 0"]],
+  python: [["print(x)", "write a line to output"], ["len(x)", "length of a string/list"], ["range(a, b)", "numbers a … b-1"], ["[f(x) for x in xs]", "list comprehension"], ["s.split(sep)", "split a string into a list"], ["if / elif / else", "branch on conditions"], ["for x in xs:", "loop over items"], ["def name(args):", "define a function; return hands a value back"], ["d[k] / d.get(k)", "dict lookup (get is safe)"], ["x % y", "remainder (even when x % 2 == 0)"]],
   javascript: [["console.log(x)", "print to output"], ["arr.map(fn)", "new array, fn on each item"], ["arr.filter(fn)", "keep items where fn is true"], ["arr.reduce((a, x) => …, 0)", "fold to one value"], ["`${x}`", "template string"], ["const / let", "declare a variable"], ["x === y", "strict equality"], ["arr.length", "number of items"], ["(a, b) => a + b", "arrow function"]],
   bash: [["echo X", "print text"], ["ls -l", "list files (long form)"], ["VAR=value ; $VAR", "set / use a variable"], ["for i in 1 2 3; do … done", "loop"], ["if [ cond ]; then … fi", "branch"], ["grep pat file", "search lines"], ["chmod 644 f", "set permissions"], ["mkdir d / touch f", "make a dir / file"], ["cmd1 | cmd2", "pipe output"]],
   ruby: [["puts x", "print a line"], ["arr.map { |x| … }", "transform each"], ["arr.select { |x| … }", "keep matching"], ["def name; end", "method"], ["x.times { … }", "repeat x times"]],
@@ -246,7 +247,7 @@ function openReference(lang) {
   const dyn = (currentState && Array.isArray(currentState.reference)) ? currentState.reference : [];
   const rows = dyn.length ? dyn.map((r) => [r.snippet, r.note]) : (REFERENCE[l] || REFERENCE.python);
   const html = `<table class="reftab">${rows.map(([a, b]) => `<tr><td><code>${esc(a)}</code></td><td class="muted">${esc(b)}</td></tr>`).join("")}</table>
-    <p class="muted" style="margin-top:10px;font-size:0.78rem">A quick reference, not the answer — combine these to solve the step.</p>`;
+    <p class="muted" style="margin-top:10px;font-size:0.78rem">A quick reference, not the answer. Combine these to solve the step.</p>`;
   openOverlay(dyn.length ? "lesson reference" : `${l} reference`, html);
 }
 
@@ -277,13 +278,13 @@ function updateSendGate() {
   const ok = greenCode !== null && editor && editor.getValue() === greenCode;
   send.disabled = !ok;
   send.title = ok
-    ? "All checks pass — send to advance"
-    : "Run first — Send unlocks when every check passes. Stuck? Use “Review my attempt”.";
+    ? "All checks pass. Send to advance"
+    : "Run first. Send unlocks when every check passes. Stuck? Use “Review my attempt”.";
 }
 function lockSubmit() {
   awaiting = true; sentFeedbackSig = cache.feedback; sentView = cache.view; sawThinking = false;
   const s = $("send"), r = $("review");
-  s.disabled = true; r.disabled = true; s.classList.add("sent"); s.textContent = "Sent — reviewing…";
+  s.disabled = true; r.disabled = true; s.classList.add("sent"); s.textContent = "Sent, reviewing…";
 }
 function unlockSubmit() {
   awaiting = false;
@@ -300,7 +301,7 @@ function submit(reviewRequest) {
     lastSubmit = null;   // a concept check sends no code, so no earlier code is traced as its run
     post({ type: "submit", choice, note: $("note").value, mentions: extractMentions($("note").value) });
     $("note").value = "";
-    toast("Answer sent — <b>reviewing…</b>");
+    toast("Answer sent, <b>reviewing…</b>");
     return;
   }
   lockSubmit();
@@ -313,10 +314,10 @@ function submit(reviewRequest) {
   $("note").value = "";
   const greenAll = canVerify() && lastRun && lastRun.total > 0 && lastRun.passed === lastRun.total;
   toast(reviewRequest
-    ? "Asked your tutor for a walkthrough — <b>reviewing…</b> (works even on failing code)."
+    ? "Asked your tutor for a walkthrough, <b>reviewing…</b> (works even on failing code)."
     : greenAll
-    ? "All checks pass — sent to your tutor. <b>Reviewing…</b>"
-    : "Sent to your tutor — <b>reviewing…</b>");
+    ? "All checks pass, sent to your tutor. <b>Reviewing…</b>"
+    : "Sent to your tutor, <b>reviewing…</b>");
 }
 $("send").addEventListener("click", () => submit(false));
 $("review").addEventListener("click", () => submit(true));
@@ -460,16 +461,16 @@ function seedMulti(step, s) {
 $("skip").addEventListener("click", () => {
   if (awaiting) return;
   post({ type: "skip" });
-  toast("Skipping ahead — <b>the next step is on its way.</b>");
+  toast("Skipping ahead. <b>The next step is on its way.</b>");
 });
 
 /* ---------- ask a question (no code submit) ---------- */
 $("ask").addEventListener("click", () => {
   const q = $("note").value.trim();
-  if (!q) return toast("Type a question first ☝️", 2200);
+  if (!q) return toast("Type a question first", 2200);
   post({ type: "question", text: q, code: editor ? editor.getValue() : "", mentions: extractMentions(q) });
   $("note").value = "";
-  toast("Asked your tutor — <b>the answer will appear here</b> shortly.");
+  toast("Asked your tutor. <b>The answer will appear here</b> shortly.");
 });
 
 /* ---------- end session (explicit, two-click so it's never accidental) ---------- */
@@ -484,7 +485,7 @@ $("end-session").addEventListener("click", () => {
   clearTimeout(endTimer); endArmed = false;
   b.classList.remove("armed"); b.disabled = true; b.textContent = "Ending…";
   post({ type: "end" });
-  toast("Wrapping up — <b>saving your progress…</b>");
+  toast("Wrapping up, <b>saving your progress…</b>");
 });
 
 /* ---------- progress drawer (local profile + history, on-demand) ---------- */
@@ -520,7 +521,7 @@ function renderProgress(data) {
     return;
   }
   const sec = (title, inner) => `<div class="pg-sec"><h3>${title}</h3>${inner}</div>`;
-  const list = (items) => items.length ? `<ul class="pg-list">${items.map((x) => `<li>${x}</li>`).join("")}</ul>` : `<p class="pg-empty">—</p>`;
+  const list = (items) => items.length ? `<ul class="pg-list">${items.map((x) => `<li>${x}</li>`).join("")}</ul>` : `<p class="pg-empty">–</p>`;
   const stats = [];
   if (p.streak) stats.push(`${esc(p.streak)}-day streak`);
   if (p.sessions != null) stats.push(`${esc(p.sessions)} sessions`);
@@ -534,7 +535,7 @@ function renderProgress(data) {
   if (langs.length) html += sec("Languages", list(langs));
   html += sec(`Due for review${dueNow ? ` (${dueNow})` : ""}`, due.length
     ? `<ul class="pg-list">${due.map((g) => `<li class="pg-gap ${g.overdue ? "overdue" : ""}"><span>${esc(g.concept)}${g.lang ? ` <span class="cx">${esc(g.lang)}</span>` : ""}</span><span class="due">${g.overdue ? "due" : esc(g.due)}</span></li>`).join("")}</ul>`
-    : `<p class="pg-empty">Nothing due — nice.</p>`);
+    : `<p class="pg-empty">Nothing due. Nice.</p>`);
   if ((p.strengths || []).length) html += sec("Strengths", list(p.strengths.map(esc)));
   if (hist.length) html += sec("Recent sessions",
     `<div class="pg-hist">${hist.map((h) => `<div><div class="h-date">${esc(h.date || "")}</div><div>${esc(h.title || h.slug || "session")}</div></div>`).join("")}</div>`);
@@ -631,9 +632,9 @@ async function onRun() {
     renderOutput(
       findings.length
         ? findings.map((f) => `${f.line ? "L" + f.line + ": " : ""}[${f.rule}] ${f.msg}`).join("\n")
-        : "Lint clean — Send it and the tutor walks the build layer by layer.",
+        : "Lint clean. Send it and the tutor walks the build layer by layer.",
       "", new Date().toLocaleTimeString());
-    toast(findings.length ? `Lint: ${findings.length} finding(s) — see output.` : "Lint clean", 2600);
+    toast(findings.length ? `Lint: ${findings.length} finding(s), see output.` : "Lint clean", 2600);
     updateSendGate();
     return;
   }
@@ -654,10 +655,10 @@ async function onRun() {
       greenCode = (passed === res.cases.length) ? ranCode : null;  // unlock Send only on all-green
       toast(greenCode
         ? `Ran: all ${passed} checks pass. <b>Send</b> unlocked.`
-        : `Ran — ${passed}/${res.cases.length} passed. Edit & Run again, or “Review my attempt”.`, 3000);
+        : `Ran: ${passed}/${res.cases.length} passed. Edit & Run again, or “Review my attempt”.`, 3000);
     } else {
       lastRun = { lang: runtimeLang(lang), total: 0, passed: 0 };
-      toast("Ran — see output above.", 2200);
+      toast("Ran. See output above.", 2200);
     }
   } catch (e) {
     renderOutput("", "Run failed: " + e.message);
@@ -703,7 +704,7 @@ function renderCases(s) {
 /* ---------- section updaters ---------- */
 const STATUS_LABEL = { listening: "tutor is listening", thinking: "tutor is reviewing…", waiting_for_you: "your move", paused: "paused" };
 function updateHeader(s) {
-  setText($("title"), s.title || "Coding session");
+  setText($("title"), headText(s.title || "Coding session"));
   const st = s.tutor_status || "listening";
   if (st !== cache.statusS) { $("status").dataset.s = st; cache.statusS = st; }
   setText($("status-label"), STATUS_LABEL[st] || "ready");
@@ -717,8 +718,8 @@ function updateHeader(s) {
   if (s.mode && s.mode !== cache.badge) { const b = $("mode-badge"); b.hidden = false; b.textContent = s.mode; b.className = "badge " + s.mode; cache.badge = s.mode; }
 }
 function updateRail(s) {
-  if (s.level !== cache.level) { $("meta-level").innerHTML = "Level: <b>" + esc(s.level || "—") + "</b>"; cache.level = s.level; }
-  if (s.goal !== cache.goal) { $("meta-goal").innerHTML = "Goal: <b>" + esc(s.goal || "—") + "</b>"; cache.goal = s.goal; }
+  if (s.level !== cache.level) { $("meta-level").innerHTML = "Level: <b>" + esc(s.level || "–") + "</b>"; cache.level = s.level; }
+  if (s.goal !== cache.goal) { $("meta-goal").innerHTML = "Goal: <b>" + esc(s.goal || "–") + "</b>"; cache.goal = s.goal; }
   // The title block's Stop cell is where the lesson stands; the stop line draws the same.
   const p = s.progress || {}; const done = s.phase === "done";
   const sig = (p.step || 0) + "/" + (p.total || "?") + (done ? "/done" : "");
@@ -819,7 +820,7 @@ async function openFullDiff(p) {
     if (r.ok) { const d = await r.json(); if (d && d.diff) diff = d.diff; }
   } catch (e) { /* fall back to the capped diff */ }
   const st = diffStats(diff);
-  openOverlay(`Full diff — ${p.target}`,
+  openOverlay(`Full diff: ${p.target}`,
     `<div class="patch-sum" style="margin-bottom:8px"><span class="dl-add">+${st.add}</span> · <span class="dl-del">−${st.del}</span> lines</div>
      <pre class="diff diff-full">${diffHtml(diff)}</pre>`);
 }
@@ -884,7 +885,7 @@ function updateFeedback(fb) {
   cache.feedback = sig;
   const wrap = $("feedback-wrap");
   if (!fb || !fb.status || fb.status === "none") { wrap.innerHTML = ""; return; }
-  const label = { pass: "nice — that works", retry: "not yet — let's adjust", comment: "from your tutor" }[fb.status] || "from your tutor";
+  const label = { pass: "nice, that works", retry: "not yet, let's adjust", comment: "from your tutor" }[fb.status] || "from your tutor";
   wrap.innerHTML = `<div class="feedback ${fb.status}"><span class="tag">${label}</span><div class="md">${md(fb.md)}</div>${heldHtml(fb.held)}${checksHtml(fb.checks)}${fb.visual ? `<div id="fb-visual"></div>` : ""}</div>`;
   mountVisual($("fb-visual"), fb.visual, visualOpts(true));
   gloss(wrap, currentLang());
@@ -923,7 +924,7 @@ function buildIntake(s) {
   const el = $("lesson"); el.className = "intake";
   el.innerHTML = `
     <h2 class="step-head">Let's tune this to you.</h2>
-    <p class="lead">${esc(s.intro || "Pick where you're at and how much help you want. Your tutor shapes the steps around it — you always write the code.")}</p>
+    <p class="lead">${esc(s.intro || "Pick where you're at and how much help you want. Your tutor shapes the steps around it. You always write the code.")}</p>
     <div class="field"><label id="lvl-l">How comfortable are you here?</label>
       <div class="chips" id="lvl" role="group" aria-labelledby="lvl-l">
         <button class="chip" data-v="beginner" aria-pressed="false">Beginner</button>
@@ -942,7 +943,7 @@ function buildIntake(s) {
         <button class="chip" data-v="guided" aria-pressed="false">Guided change</button>
       </div></div>` : ""}
     <div class="field"><label for="persona">Tutor voice <span class="sub">how it talks to you; it teaches the same either way</span></label>
-      <select id="persona">${PERSONAS.map((p) => `<option value="${esc(p.id)}" ${p.id === (s.persona || "plain") ? "selected" : ""}>${esc(p.label)} — ${esc(p.note)}</option>`).join("")}</select></div>
+      <select id="persona">${PERSONAS.map((p) => `<option value="${esc(p.id)}" ${p.id === (s.persona || "plain") ? "selected" : ""}>${esc(p.label)}: ${esc(p.note)}</option>`).join("")}</select></div>
     <div class="field"><label>${s.repo_mode ? "What do you want to learn or change in this repo?" : "What do you want to walk away understanding?"}</label>
       <textarea id="goal" placeholder="${s.repo_mode ? "e.g. walk me through adding a --verbose flag, or explain how auth works" : "e.g. how this auth middleware actually verifies a token"}"></textarea></div>
     ${(s.models && s.models.length > 1) ? `<div class="field"><label for="model">Model <span class="sub">repo work and deeper reviews do best on Sonnet</span></label>
@@ -960,7 +961,7 @@ function buildIntake(s) {
   wireMention($("goal"));
   $("begin").addEventListener("click", () => {
     const goal = $("goal").value.trim();
-    if (!level) return toast("Pick a level first ☝️", 2500);
+    if (!level) return toast("Pick a level first", 2500);
     if (!goal) return toast("Tell your tutor what you're after.", 2500);
     const modelEl = $("model");
     const model = modelEl ? modelEl.value : undefined;
@@ -968,7 +969,7 @@ function buildIntake(s) {
     const persona = personaEl ? personaEl.value : undefined;
     $("begin").disabled = true;
     post({ type: "intake", level, goal, guidance, model, persona, mentions: extractMentions(goal), ...(s.repo_mode ? { intent } : {}) });
-    toast("Got it — building your first step…");
+    toast("Got it. Building your first step…");
   });
   showWork(false);
 }
@@ -993,7 +994,7 @@ function buildStep(s) {
   const opener = openerOf(step.body_md);
   el.innerHTML = `
     <div id="stops-wrap"></div>
-    <h2 class="step-head">${esc(step.heading || "Working…")}</h2>
+    <h2 class="step-head">${esc(headText(step.heading || "Working…"))}</h2>
     ${questionHtml(opener.question)}
     <div class="md">${md(opener.rest)}</div>
     ${step.visual ? `<div id="step-visual"></div>` : ""}
@@ -1018,10 +1019,10 @@ function buildStep(s) {
   // The mark is drawn, the way the checks below draw theirs; its word is for a screen reader.
   // Every string here is fixed text, never the lesson's, so innerHTML takes nothing from outside.
   $("run-hint").innerHTML = verify
-    ? "Run to check yourself — Send unlocks when every check is <span class=\"tick\" aria-hidden=\"true\"></span><span class=\"sr\">passed</span>. Failing or stuck? “Review my attempt” gives a walkthrough anytime."
+    ? "Run to check yourself. Send unlocks when every check is <span class=\"tick\" aria-hidden=\"true\"></span><span class=\"sr\">passed</span>. Failing or stuck? “Review my attempt” gives a walkthrough anytime."
     : canRun
-    ? "Run to try it out, then Send — or “Review my attempt” for a walkthrough anytime."
-    : "Send when ready, or “Review my attempt” for a walkthrough — your tutor runs this language for you.";
+    ? "Run to try it out, then Send. Or “Review my attempt” for a walkthrough anytime."
+    : "Send when ready, or “Review my attempt” for a walkthrough. Your tutor runs this language for you.";
 
   const multi = Array.isArray(step.files) && step.files.length > 1;
   starterCode = step.starter_code || "";
@@ -1076,7 +1077,7 @@ function buildDone(s) {
   const el = $("lesson"); el.className = "done";
   el.innerHTML = `
     <div id="stops-wrap"></div>
-    <h2 class="step-head">${esc(s.title || "Great work — you did it.")}</h2>
+    <h2 class="step-head">${esc(headText(s.title || "Great work. You did it."))}</h2>
     <div class="md">${md(s.summary_md || "")}</div>
     <div class="done-actions">
       <button class="btn primary" id="copy-recap">Copy recap</button>
@@ -1143,7 +1144,7 @@ function render(s) {
   // Unlock the buttons when the turn resolves. Normally that's new feedback or a step change — but
   // an error whose text matches the previous feedback wouldn't change the signature, so ALSO unlock
   // whenever the tutor returns to idle (listening/paused) after we sent a turn. Without this, a
-  // repeated error (e.g. "input too large" twice) leaves the buttons stuck on "Sent — reviewing…".
+  // repeated error (e.g. "input too large" twice) leaves the buttons stuck on "Sent, reviewing…".
   if (awaiting && s.tutor_status === "thinking") sawThinking = true;
   const idle = (s.tutor_status === "listening" || s.tutor_status === "paused") && sawThinking;
   if (awaiting && (cache.feedback !== sentFeedbackSig || cache.view !== sentView || idle)) unlockSubmit();

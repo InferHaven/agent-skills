@@ -37,11 +37,11 @@
         sawFrom = true;
         const image = args.split(/\s+/)[0];
         if (!image.includes("@sha256:") && (!image.includes(":") || image.endsWith(":latest"))) {
-          add(line, "latest-tag", "Pin the base image to a version tag (`FROM node:20-alpine`) — untagged/:latest builds change under you.");
+          add(line, "latest-tag", "Pin the base image to a version tag (`FROM node:20-alpine`). Untagged/:latest builds change under you.");
         }
       }
       if (op === "ADD" && !/^(https?:\/\/|.*\.(tar|tar\.gz|tgz|tar\.bz2|tar\.xz)\b)/.test(args)) {
-        add(line, "add-vs-copy", "Use COPY for local files — ADD's extra powers (URL fetch, auto-extract) make builds surprising.");
+        add(line, "add-vs-copy", "Use COPY for local files. ADD's extra powers (URL fetch, auto-extract) make builds surprising.");
       }
       if (op === "RUN") {
         if (/apt-get\s+install/.test(args) && !/rm\s+-rf\s+\/var\/lib\/apt\/lists/.test(args)) {
@@ -51,31 +51,31 @@
           add(line, "apk-no-cache", "Use `apk add --no-cache` so the index isn't baked into the layer.");
         }
         if (/apt(-get)?\s+(dist-)?upgrade/.test(args)) {
-          add(line, "no-upgrade", "Don't upgrade the whole OS in a layer — bump the base image tag instead (reproducible + smaller).");
+          add(line, "no-upgrade", "Don't upgrade the whole OS in a layer. Bump the base image tag instead (reproducible + smaller).");
         }
       }
       if (op === "CMD") {
         cmdCount++;
-        if (!args.trimStart().startsWith("[")) add(line, "json-form", "Prefer JSON (exec) form — `CMD [\"cmd\", \"arg\"]` — so signals reach your process, not a shell.");
+        if (!args.trimStart().startsWith("[")) add(line, "json-form", "Prefer JSON (exec) form, `CMD [\"cmd\", \"arg\"]`, so signals reach your process, not a shell.");
       }
       if (op === "ENTRYPOINT") {
         entryCount++;
-        if (!args.trimStart().startsWith("[")) add(line, "json-form", "Prefer JSON (exec) form — `ENTRYPOINT [\"cmd\"]` — so signals reach your process, not a shell.");
+        if (!args.trimStart().startsWith("[")) add(line, "json-form", "Prefer JSON (exec) form, `ENTRYPOINT [\"cmd\"]`, so signals reach your process, not a shell.");
       }
       if (op === "USER") {
         sawUser = true;
-        if (args.split(/\s+/)[0] === "root") add(line, "root-user", "Running as root defeats the point of USER — switch to an unprivileged user.");
+        if (args.split(/\s+/)[0] === "root") add(line, "root-user", "Running as root defeats the point of USER. Switch to an unprivileged user.");
       }
       if ((op === "ENV" || op === "ARG") && SECRET_NAME.test(args)) {
-        add(line, "secret-in-image", "Never bake secrets into an image — ENV/ARG values persist in layers and `docker history`. Use runtime secrets.");
+        add(line, "secret-in-image", "Never bake secrets into an image. ENV/ARG values persist in layers and `docker history`. Use runtime secrets.");
       }
       if (op === "WORKDIR" && !args.startsWith("/") && !args.startsWith("$")) {
-        add(line, "workdir-relative", "Use an absolute WORKDIR — relative paths compound across instructions.");
+        add(line, "workdir-relative", "Use an absolute WORKDIR. Relative paths compound across instructions.");
       }
     }
-    if (cmdCount > 1) add(0, "multiple-cmd", "Only the last CMD takes effect — remove the extras.");
-    if (entryCount > 1) add(0, "multiple-cmd", "Only the last ENTRYPOINT takes effect — remove the extras.");
-    if (sawFrom && !sawUser) add(0, "no-user", "No USER instruction — the container runs as root. Add an unprivileged user before CMD.");
+    if (cmdCount > 1) add(0, "multiple-cmd", "Only the last CMD takes effect. Remove the extras.");
+    if (entryCount > 1) add(0, "multiple-cmd", "Only the last ENTRYPOINT takes effect. Remove the extras.");
+    if (sawFrom && !sawUser) add(0, "no-user", "No USER instruction, so the container runs as root. Add an unprivileged user before CMD.");
     return findings;
   }
 

@@ -116,7 +116,7 @@ def main():
     for r in already:
         print("    = %s  (already present)" % r)
     if not to_add and not to_remove:
-        print("  nothing to change — sessions are already prompt-free. ✓")
+        print("  nothing to change: sessions are already prompt-free. ✓")
         return 0
     if to_add:
         print("  will add:")
@@ -136,7 +136,7 @@ def main():
             print("    ~ %s" % r)
 
     if args.dry_run:
-        print("  (dry-run — nothing written)")
+        print("  (dry-run, nothing written)")
         return 0
     if not args.yes:
         try:
@@ -144,7 +144,7 @@ def main():
         except EOFError:
             ans = ""
         if not ans.startswith("y"):
-            print("  aborted — nothing written.")
+            print("  aborted, nothing written.")
             return 0
 
     allow[:] = [r for r in allow if r not in to_remove] + to_add

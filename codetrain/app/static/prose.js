@@ -136,6 +136,10 @@
       || QUOTE.test(line) || !!tableAt(lines, i);
   }
 
+  /* No long dash on a learner's screen (the founder, 2026-12-25), and a model writes them. Drawn short here and
+     left as written in the data. The callers use it for a heading too, which is text and never markdown. */
+  function dashes(s) { return String(s == null ? "" : s).replace(/[ \t]*\u2014[ \t]*/g, " \u2013 "); }
+
   function toHtml(src) {
     var holes = [];
     function hold(html) { holes.push(html); return HOLE + (holes.length - 1) + HOLE; }
@@ -145,6 +149,7 @@
     // `**kwargs` and `2 * 3 * 4` literal. No `_italic_`: it would eat every snake_case name.
     function inline(s) {
       s = s.replace(/`([^`\n]+)`/g, function (_, c) { return hold('<code class="ic">' + c + "</code>"); });
+      s = dashes(s);                                            // the code is out by now
       s = s.replace(/(^|[^*\w\\])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g, "$1<em>$2</em>");
       s = s.replace(/\*\*(?=\S)([^*\n]*[^\s*])\*\*/g, "<strong>$1</strong>");
       return s.replace(/\n/g, "<br>");
@@ -463,6 +468,7 @@
   global.CTProse = {
     splitOpener: splitOpener,
     toHtml: toHtml,
+    dashes: dashes,
     configure: configure,
     reset: reset,
     known: known,

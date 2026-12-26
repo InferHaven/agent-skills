@@ -94,7 +94,7 @@
       if (p === DEFAULT_PALETTE) localStorage.removeItem(PALETTE_KEY);
       else localStorage.setItem(PALETTE_KEY, p);
     } catch (e) {}
-    apply();
+    layNewPaper();
   }
   function cycle() {
     var order = ["system", "light", "dark"];
@@ -275,6 +275,25 @@
     vt.ready.then(function () { start = performance.now(); raf = requestAnimationFrame(frame); }, done);
     vt.finished.then(done, done);
     vt.types.add("turn");
+  }
+  // A NEW PAPER IS LAID DOWN (2026-12-24). The reader who chooses another paper sees the sheet turn, as a
+  // link turns it: the same page, printed on the new paper, unfolds over the old one. A page without a sheet,
+  // a sheet that still unrolls, a reader who asked for less motion and an older browser get it at once.
+  function layNewPaper() {
+    var root = document.documentElement, main = document.querySelector && document.querySelector("main.page-sheet"), foot = main && document.querySelector(".ft-sheet"), vt = null;
+    try {
+      var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!main || calm || root.hasAttribute("data-unroll") || !document.startViewTransition || !window.ViewTransition || !("types" in window.ViewTransition.prototype)) return apply();
+      vt = document.startViewTransition({ types: ["paper"], update: function () {
+        apply();
+        try {
+          vt.types.add("lay");      // only now: the sheet you had keeps its pile in its picture
+          if (foot) root.style.setProperty("--vt-foot-o", (main.getBoundingClientRect().top - foot.getBoundingClientRect().top).toFixed(1) + "px");
+          turnPage(vt, false, main, foot);
+        } catch (e) { /* the plain landing */ }
+      } });
+      vt.ready.catch(function () { /* the next choice came first, or the tab went away: the paper is on anyway */ });
+    } catch (e) { apply(); }
   }
   if (window.addEventListener) {
     window.addEventListener("pageswap", function (e) { nameTransition(e, true); });

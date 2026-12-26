@@ -465,6 +465,13 @@ nav.track.is-line:not(:hover):not(:focus-within) .track-term .btn{opacity:0}
   :root:active-view-transition-type(turn):active-view-transition-type(lift)::view-transition-old(sheet-foot){animation:pile-hold var(--vt-dur,.9s) linear both;clip-path:var(--vt-clip-foot,none);z-index:1}
   :root:active-view-transition-type(turn):active-view-transition-type(lift)::view-transition-new(sheet),:root:active-view-transition-type(turn):active-view-transition-type(lift)::view-transition-new(sheet-foot){animation:pile-up var(--vt-dur,.9s) var(--ease) both}
   @keyframes pile-hold{from{opacity:1}to{opacity:1}}
+  /* A new paper (app/theme.js layNewPaper): the same page turns, the night and the rail take the new
+     colours while it does, and the menu that asked for it stays on top. */
+  ::view-transition-group(paper-menu){z-index:3;animation:none}
+  ::view-transition-old(paper-menu){animation:none}
+  :root:active-view-transition-type(paper)::view-transition-new(page),:root:active-view-transition-type(paper)::view-transition-new(rail),
+  ::view-transition-new(paper-menu){animation:paper-in .5s ease-out both}
+  @keyframes paper-in{from{opacity:0}to{opacity:1}}
   ::view-transition-group(rail-here){animation-duration:.34s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
   ::view-transition-group(branch-here){animation-duration:.22s;animation-timing-function:cubic-bezier(.16,1,.3,1)}
   ::view-transition{pointer-events:none}
@@ -617,7 +624,8 @@ nav.track.track-app{position:relative;background:var(--bg)}
   --t:color-mix(in srgb,var(--ln) 34%,transparent)}
 @media (prefers-reduced-motion:no-preference){.zones{animation:zones-in .4s var(--ease) both}}
 @keyframes zones-in{from{opacity:0}to{opacity:1}}
-.zones span{position:absolute;transform:translate(-50%,-50%)}
+.zones span{position:absolute;transform:translate(-50%,-50%);transition:color .3s}
+.zones .is-here{color:var(--ink)}
 .zones i{position:absolute;background:var(--t)}
 @media (max-width:1244px){.zones{display:none}}
 
@@ -693,7 +701,7 @@ nav.track.track-app{position:relative;background:var(--bg)}
 /* ---- the paper and light control (web/theme-toggle.js) ----
    One popover from the theme button on every page: the paper, then the light. It sits in the top
    layer, drawn as a small sheet of its own: flat, its 2px frame carries it (final sweep). */
-.paper-menu{position:fixed;inset:auto;margin:0;width:268px;max-width:calc(100vw - 16px);padding:14px 16px 16px;background:var(--sheet);color:var(--ink);border:2px solid var(--ln);border-radius:var(--radius);box-shadow:none;font-family:var(--sans);font-size:14px}
+.paper-menu{view-transition-name:paper-menu;position:fixed;inset:auto;margin:0;width:268px;max-width:calc(100vw - 16px);padding:14px 16px 16px;background:var(--sheet);color:var(--ink);border:2px solid var(--ln);border-radius:var(--radius);box-shadow:none;font-family:var(--sans);font-size:14px}
 .paper-menu fieldset{border:0;margin:0;padding:0;min-width:0}
 .paper-menu fieldset+fieldset{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .paper-menu legend{padding:0;margin:0 0 9px;font-family:var(--display);font-stretch:80%;font-weight:600;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}

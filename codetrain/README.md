@@ -6,9 +6,12 @@ CodeTrain Open Skill is an open-source Socratic coding tutor that runs as an Age
 npx skills add InferHaven/agent-skills --skill codetrain
 ```
 
-![Step 1 of 4, "Your first comprehension", on the lesson page: the editor with the starter code, the three checks, the tutor's "not yet" review, and the progress panel.](../docs/lesson-page.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/lesson-page-dark.png">
+  <img src="../docs/lesson-page-light.png" alt="The lesson page. On the left, the question: Why does the second call already have a tag in it? In the middle, the editor with add_tag and the Run button. Below, three checks: the second call expected [&quot;later&quot;] and got [&quot;urgent&quot;,&quot;later&quot;].">
+</picture>
 
-*A real lesson page from the OpenCode test run; the lesson text was written by the model that test used.*
+*A sample lesson after a real run. One check fails, and finding out why is your job.*
 
 ## What a lesson looks like
 
