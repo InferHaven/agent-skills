@@ -44,6 +44,15 @@ class PermissionHelper(unittest.TestCase):
         self.assertIn("Edit(//tmp/codetrain-*/**)", allow)
         self.assertIn("nothing to change", self.run_helper("--yes"))
 
+    @unittest.skipIf(os.name == "nt", "Windows has no file modes")
+    def test_a_private_settings_file_stays_private(self):
+        self.settings.write_text("{}")
+        for mode in (0o600, 0o640):
+            self.settings.write_text("{}")
+            self.settings.chmod(mode)
+            self.run_helper("--yes")
+            self.assertEqual(self.settings.stat().st_mode & 0o777, mode)
+
     def test_dry_run_writes_nothing(self):
         self.run_helper("--dry-run")
         self.assertFalse(self.settings.exists())

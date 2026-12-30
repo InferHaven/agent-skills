@@ -151,6 +151,9 @@ def main():
     os.makedirs(os.path.dirname(settings_path) or ".", exist_ok=True)
     tmp = settings_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
+        if os.path.exists(settings_path):
+            # The file can hold keys (its "env"), so a private file stays private.
+            os.chmod(tmp, os.stat(settings_path).st_mode & 0o777)
         json.dump(data, f, indent=2)
         f.write("\n")
     os.replace(tmp, settings_path)  # atomic
